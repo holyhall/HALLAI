@@ -185,6 +185,32 @@ def exports(dest, stage, state):
         "| Кандидат | Фолды | Прогоны | Δ MAE, б.п. |",
         "|---|---:|---:|---:|",
     ]
+    rec = state["stages"].get(stage, {})
+    summary = [
+        f"Этап «{LABELS[STAGES.index(stage)]}» · {rec.get('status', '—')}, попыток {rec.get('attempts', 0)}."
+    ]
+    if rec.get("ended") and rec.get("started"):
+        summary.append(
+            f"Между началом и завершением этапа прошло {rec['ended'] - rec['started']:.1f} с."
+        )
+    if state.get("partial"):
+        summary.append("Остановлено: " + state["partial"])
+    if stage == "download":
+        summary.append(
+            f"Обработано архивов: {state.get('progress', {}).get('done', 0)}."
+        )
+    if q := state.get("quality"):
+        summary.append(
+            f"Покрытие {q['rows']:,} минут. Пропущено {q['missing_minutes']} минут. Проверено архивов: {q['archives']}."
+        )
+    if state.get("features"):
+        summary.append(f"Входных признаков: {len(state['features'])}.")
+    if bench := state.get("benchmark"):
+        summary.append(
+            f"Бенчмарк {bench.get('gpu') or 'CPU'}. Batch TCN {bench['batch']}, расчётная эпоха {bench['epoch_s']:.2f} с."
+        )
+    summary.append(f"Завершено сравнительных прогонов: {len(rows)}.")
+    mk[2] += " " + " ".join(summary)
     mk.extend(
         f"| {r['candidate']} | {r['folds']} | {r['trials']} | {r['delta']:.4f} |"
         for r in ranks

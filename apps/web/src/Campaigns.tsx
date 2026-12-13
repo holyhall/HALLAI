@@ -112,6 +112,7 @@ type Detail = Item & {
     ram_gib?: number
   }
   benchmark?: {
+    by_model?: Record<string, { samples_s: number }>
     batch: number
     epoch_s: number
     gpu?: string
@@ -138,7 +139,7 @@ const duration = (v?: number) =>
       ? (v / 3600).toFixed(2) + ' ч'
       : v >= 60
         ? Math.round(v / 60) + ' мин'
-        : Math.round(v) + ' с'
+        : (v > 0 && v < 1 ? v.toFixed(2) : Math.round(v)) + ' с'
 const day = (v?: number) => (v ? new Date(v * 1000).toISOString().slice(0, 10) : '—')
 
 export function Campaigns() {
@@ -452,7 +453,9 @@ export function Campaigns() {
                   ['Загрузка', duration(d.clock.download)],
                   [
                     'ETA обучения по бенчмарку',
-                    d.eta?.map((v) => duration(v)).join(' – ') || 'Сбор измерений',
+                    d.state === 'completed'
+                      ? 'Завершено'
+                      : d.eta?.map((v) => duration(v)).join(' – ') || 'Сбор измерений',
                   ],
                   [
                     'GPU',
@@ -474,6 +477,7 @@ export function Campaigns() {
                     'Скорость',
                     fmt(
                       d.live?.samples_s ??
+                        d.benchmark?.by_model?.['HALL-TCN-64']?.samples_s ??
                         d.benchmark?.probes.find((p) => p.device === 'cuda')?.samples_s,
                       0,
                     ) + ' прим./с',
