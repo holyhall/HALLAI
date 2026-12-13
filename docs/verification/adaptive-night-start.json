@@ -1,0 +1,311 @@
+{
+  "id": "193f47ce91d34ffc",
+  "submitted_via": "Chromium · Night Adaptive — 6 часов",
+  "free_gib": 46.65979766845703,
+  "storage_gib": 1.4216296589002013,
+  "temperature_c": 56.0,
+  "code": "f6008930fa916118600469aaca15b83239df7f12",
+  "browser_closed": 1797174888.650129,
+  "verified_at": 1797174941.8640244,
+  "state": "running",
+  "config": {
+    "symbol": "BTCUSDT",
+    "profile": "Night Adaptive",
+    "start": "2022-01-01",
+    "end": "2026-12-12",
+    "compute_seconds": 21600,
+    "total_seconds": 21600,
+    "models": [
+      "HALL-TCN",
+      "HALL-GRU",
+      "HALL-Transformer"
+    ],
+    "fee_bps": 4.0,
+    "spread_bps": 2.0,
+    "delay_s": 1,
+    "threshold_bps": 1.0,
+    "large": false,
+    "development_scope": "auto",
+    "fold_count": 3,
+    "max_trials": 80,
+    "reserve_fraction": 0.09
+  },
+  "snapshot": "16ee01caa6e05f67ad8cd44f",
+  "holdout_start": 1773701280,
+  "coverage": {
+    "rows": 2211768,
+    "first": 1640995200,
+    "last": 1773701220,
+    "missing_minutes": 0,
+    "archives": 1740,
+    "unpublished_tail_minutes": 0,
+    "attribution": "Binance Vision · CC BY-NC-SA 4.0",
+    "source_rows": 2602080,
+    "feature_availability": {
+      "valid_5m": 0.9999982118606567,
+      "valid_15m": 0.9999936819076538,
+      "valid_60m": 0.9999732971191406,
+      "markPriceKlines_valid": 0.9980459213256836,
+      "indexPriceKlines_valid": 0.9921841025352478,
+      "fundingRate_valid": 1.0,
+      "metrics_valid": 0.9992544651031494
+    }
+  },
+  "clock": {
+    "started": 1797174888.3238835,
+    "compute": 51.37820490000013,
+    "download": 0.0,
+    "limit": 21600,
+    "wall_limit": 21600,
+    "retries": 0,
+    "deadline": 1797196488.3238835,
+    "original_deadline": 1797196488.3238835,
+    "extensions": [],
+    "pid": 16404,
+    "reason": null,
+    "peak_rss_gib": 2.678009033203125
+  },
+  "worker_pid": 5036,
+  "campaign_pids": [
+    16404,
+    15748
+  ],
+  "heartbeat": {
+    "pid": 5036,
+    "at": 1797174940.9051943
+  },
+  "benchmark": {
+    "HALL-GRU-96": {
+      "device": "cuda",
+      "model": "HALL-GRU",
+      "width": 96,
+      "batch": 128,
+      "samples_s": 8816.793235946543,
+      "epoch_s": 5.574815999949351,
+      "vram_mib": 78.0
+    },
+    "HALL-Transformer-80": {
+      "device": "cuda",
+      "model": "HALL-Transformer",
+      "width": 80,
+      "batch": 128,
+      "samples_s": 4069.6546834764713,
+      "epoch_s": 12.077683199895546,
+      "vram_mib": 76.0
+    },
+    "HALL-TCN-64": {
+      "device": "cuda",
+      "model": "HALL-TCN",
+      "width": 64,
+      "batch": 128,
+      "samples_s": 4682.131723417287,
+      "epoch_s": 10.497782399877906,
+      "vram_mib": 56.0
+    },
+    "HALL-TCN-144": {
+      "device": "cuda",
+      "model": "HALL-TCN",
+      "width": 144,
+      "batch": 128,
+      "samples_s": 5470.301710581333,
+      "epoch_s": 8.985244800103828,
+      "vram_mib": 118.0
+    },
+    "HALL-TCN-200": {
+      "device": "cuda",
+      "model": "HALL-TCN",
+      "width": 200,
+      "batch": 128,
+      "samples_s": 4695.589172680775,
+      "epoch_s": 10.467695999890566,
+      "vram_mib": 148.0
+    }
+  },
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "active_when_checked": "47f9b4440d26bd10f8f4fdba",
+  "trial": "47f9b4440d26bd10f8f4fdba",
+  "decision": {
+    "spec": {
+      "family": "GRU96",
+      "model": "HALL-GRU",
+      "width": 96,
+      "lr": 0.0003333333333333333,
+      "window": 32,
+      "weight_decay": 0.01,
+      "dropout": 0.1,
+      "leaves": 15,
+      "min_child": 20,
+      "alpha": 10,
+      "features": "all",
+      "recent": false,
+      "cap": 49152,
+      "epochs": 6,
+      "fold": 0,
+      "seed": 42,
+      "variant": "base",
+      "level": 0,
+      "phase": "screening",
+      "id": "47f9b4440d26bd10f8f4fdba",
+      "parent": null,
+      "candidate": "GRU96/base",
+      "hypothesis": "Сравнить GRU96 с Zero на согласованном блоке"
+    },
+    "reason": "Исходная проверка из ограниченного пространства",
+    "evidence_skill": -0.001928949156426311,
+    "screened_in": [
+      "0636ba200978334fcfcf0b58",
+      "95e3c934776a65deea2e9116"
+    ],
+    "finalists": [],
+    "estimate": [
+      18.001123199863247,
+      49.884777599589746
+    ],
+    "remaining": 21559.902842069372,
+    "number": 5,
+    "at": 1797174928.4224174,
+    "objective": "paired MAE skill vs Zero"
+  },
+  "epoch": {
+    "campaign_id": "193f47ce91d34ffc",
+    "trial_id": "47f9b4440d26bd10f8f4fdba",
+    "stage": "screening",
+    "seed": 42,
+    "architecture": "HALL-GRU",
+    "fold_id": 0,
+    "objective_version": "huber10+0.5ce+pinball/1",
+    "dataset_hash": "16ee01caa6e05f67ad8cd44f",
+    "split_hash": "34b49d4ba2253e2c4ab361ac",
+    "evaluation_protocol": "1a6572311f2526d7bbc799e3",
+    "bounds": {
+      "fold_id": 0,
+      "train": [
+        0,
+        652913
+      ],
+      "inner": [
+        652913,
+        796236
+      ],
+      "evaluation": [
+        796236,
+        1083766
+      ],
+      "holdout_start": 2211768
+    },
+    "horizon": 300,
+    "train_windows": 49152,
+    "inner_windows": 4096,
+    "outer_windows": 32768,
+    "epoch": 1,
+    "epochs": 6,
+    "step": 384,
+    "train_loss": 1.6801166450604796,
+    "validation_loss": 1.037194224074483,
+    "loss_components": {
+      "huber": 0.324501633644104,
+      "classification_weighted": 0.4968329668045044,
+      "quantile": 0.21585962176322937
+    },
+    "optimizer_steps_s": 55.222706921301786,
+    "best_validation_loss": 1.037194224074483,
+    "lr": 0.0003333333333333333,
+    "gradient_norm": 1.0420962572097778,
+    "samples_s": 7068.506485926629,
+    "seconds": 6.953661300001841,
+    "eta_seconds": 34.7683065000092,
+    "batch": 128,
+    "checkpoint": 1797174937.0389357,
+    "per_horizon": {
+      "300": {
+        "mae_bps": 6.24632453918457,
+        "accuracy": 0.439208984375,
+        "brier": 0.6080508232116699
+      }
+    },
+    "vram_mib": 121.99560546875,
+    "timestamp": 1797174937.0391722,
+    "global_step": 384
+  },
+  "event_seq": 1003,
+  "samples_s": 7068.506485926629,
+  "checkpoint_bytes": 1405237,
+  "checkpoint_sha256_at_check": "d4316939f24e7eaa7547ff87f6c47b19946f9d5a7a1f4a7ff588fb1f02b106a0",
+  "checkpoint_epoch": 1,
+  "checkpoint_step": 384,
+  "completed": [
+    {
+      "task": "8335b6b242a02d2572c5c7c1",
+      "candidate": "Zero/base",
+      "fold": 0,
+      "mae": 8.304207399886195,
+      "skill": -0.0,
+      "rows": 32768
+    },
+    {
+      "task": "0636ba200978334fcfcf0b58",
+      "candidate": "LightGBM/base",
+      "fold": 0,
+      "mae": 8.303625342169127,
+      "skill": 7.009190510773052e-05,
+      "rows": 32768
+    },
+    {
+      "task": "95e3c934776a65deea2e9116",
+      "candidate": "Ridge/base",
+      "fold": 0,
+      "mae": 8.321651366586984,
+      "skill": -0.002100617898949382,
+      "rows": 32768
+    },
+    {
+      "task": "98e8f239faf2f011cdcefdc5",
+      "candidate": "Momentum/base",
+      "fold": 0,
+      "mae": 12.204447610544104,
+      "skill": -0.4696703758520484,
+      "rows": 32768
+    }
+  ],
+  "reports": [
+    "verify",
+    "preprocess",
+    "benchmark",
+    "baseline",
+    "screening"
+  ],
+  "telemetry": {
+    "at": 1797174937.5979917,
+    "cpu": 7.9,
+    "ram_gib": 14.679088592529297,
+    "worker_gib": 0.043914794921875,
+    "disk_free_gib": 46.654476165771484,
+    "gpu_pct": 35.0,
+    "gpu_temp_c": 55.0,
+    "vram_mib": 2333.0
+  },
+  "locked": "locked",
+  "environment": {
+    "python": "3.13.14 (tags/v3.13.14:fd17997, Jun 10 2026, 13:03:48) [MSC v.1944 64 bit (AMD64)]",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "os": "Windows-11-10.0.22631-SP0",
+    "packages": {
+      "numpy": "2.5.5",
+      "pyarrow": "26.0.1",
+      "scikit-learn": "1.10.0",
+      "lightgbm": "4.7.0",
+      "joblib": "1.6.0"
+    },
+    "requirements_sha256": "200280e43ef00a327baa13d14abaed3f815f6366c881eddeeb067b05033d8d6f",
+    "resource_budget": {
+      "cpu_threads": 4,
+      "worker_ram_gib": 18,
+      "vram_fraction": 0.7,
+      "gpu_temp_c": 84,
+      "reserve_gib": 1,
+      "storage_gib": 20
+    }
+  },
+  "loopback_only": true
+}

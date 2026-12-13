@@ -1,0 +1,143 @@
+{
+  "id": "63a9ceda713b4e6e",
+  "reason": "exhausted_search_space",
+  "state": "completed",
+  "results": 51,
+  "decisions": 51,
+  "example": {
+    "spec": {
+      "family": "Transformer80",
+      "model": "HALL-Transformer",
+      "width": 80,
+      "lr": 0.0006,
+      "window": 32,
+      "weight_decay": 0.01,
+      "dropout": 0.1,
+      "leaves": 15,
+      "min_child": 20,
+      "alpha": 10,
+      "features": "all",
+      "recent": false,
+      "cap": 4096,
+      "epochs": 3,
+      "fold": 0,
+      "seed": 42,
+      "variant": "volume",
+      "level": 1,
+      "phase": "refinement",
+      "id": "14e752ed39c870bdcf85d3a8",
+      "parent": "9ea5506a4a05984511d39f1a",
+      "candidate": "Transformer80/volume",
+      "hypothesis": "Расширить равномерное покрытие train при прежнем лимите эпох"
+    },
+    "reason": "Расширить равномерное покрытие train при прежнем лимите эпох",
+    "evidence_skill": 0.0056106444405099095,
+    "screened_in": [
+      "9ea5506a4a05984511d39f1a",
+      "59383a351991646bf2ade242",
+      "f6d595617e3efc4ab3584f3d"
+    ],
+    "finalists": [],
+    "estimate": [
+      2.557430279999244,
+      8.147822999998608
+    ],
+    "remaining": 304.4229733385837,
+    "number": 10,
+    "at": 1797174707.8918083,
+    "objective": "paired MAE skill vs Zero"
+  },
+  "old_worker": 16920,
+  "new_worker": 5036,
+  "restored_trial": "cf11789b745e92180b0a637c",
+  "checkpoint_step": 8,
+  "browser_closed": 1797174657.8608227,
+  "browser_errors": [],
+  "clock": {
+    "started": 1797174652.3127766,
+    "compute": 198.5140554000027,
+    "download": 0.0,
+    "limit": 360,
+    "wall_limit": 360,
+    "retries": 0,
+    "deadline": 1797175012.3127766,
+    "original_deadline": 1797175012.3127766,
+    "extensions": [],
+    "pid": null,
+    "reason": "exhausted_search_space",
+    "peak_rss_gib": 1.9847030639648438,
+    "updated": 1797174862.6732526
+  },
+  "holdout": "locked",
+  "verdict": "Преимущество не подтверждено",
+  "reports": [
+    "verify",
+    "preprocess",
+    "benchmark",
+    "baseline",
+    "screening",
+    "walk-forward",
+    "report"
+  ],
+  "code": "f6008930fa916118600469aaca15b83239df7f12",
+  "errors": 0,
+  "epochs_after_close": 90,
+  "resume_step": 16,
+  "benchmarks": {
+    "HALL-GRU-96": {
+      "device": "cuda",
+      "model": "HALL-GRU",
+      "width": 96,
+      "batch": 128,
+      "samples_s": 8373.33289719798,
+      "epoch_s": 0.12229300000035437,
+      "vram_mib": 78.0
+    },
+    "HALL-Transformer-80": {
+      "device": "cuda",
+      "model": "HALL-Transformer",
+      "width": 80,
+      "batch": 128,
+      "samples_s": 4678.768716191538,
+      "epoch_s": 0.21886100000119768,
+      "vram_mib": 76.0
+    },
+    "HALL-TCN-64": {
+      "device": "cuda",
+      "model": "HALL-TCN",
+      "width": 64,
+      "batch": 128,
+      "samples_s": 4312.258014490901,
+      "epoch_s": 0.23746260000189068,
+      "vram_mib": 56.0
+    },
+    "HALL-TCN-144": {
+      "device": "cuda",
+      "model": "HALL-TCN",
+      "width": 144,
+      "batch": 128,
+      "samples_s": 5717.6933574138275,
+      "epoch_s": 0.17909320000035223,
+      "vram_mib": 118.0
+    },
+    "HALL-TCN-200": {
+      "device": "cuda",
+      "model": "HALL-TCN",
+      "width": 200,
+      "batch": 128,
+      "samples_s": 5540.0583005377875,
+      "epoch_s": 0.1848355999973137,
+      "vram_mib": 148.0
+    }
+  },
+  "peak_epoch_vram_mib": 205.42919921875,
+  "tests_passed": 53,
+  "lint": [
+    "Ruff hall scripts tests",
+    "ESLint src"
+  ],
+  "production_build": "TypeScript + Vite",
+  "audit_replay": "Equal JSON, all sections including metrics/trials/folds",
+  "old_campaign_file_count": 170,
+  "archive_hash_pairs": 2079
+}

@@ -1,0 +1,95 @@
+{
+  "id": "d74cbab333a2458f",
+  "test": "300s full development",
+  "checked": 1797174538.4220436,
+  "reason": "budget_exhausted",
+  "clock": {
+    "started": 1797174244.1906097,
+    "compute": 291.4820314999997,
+    "download": 0.0,
+    "limit": 300,
+    "wall_limit": 300,
+    "retries": 0,
+    "deadline": 1797174544.1906097,
+    "original_deadline": 1797174544.1906097,
+    "extensions": [],
+    "pid": null,
+    "reason": "budget_exhausted",
+    "peak_rss_gib": 3.000213623046875,
+    "updated": 1797174538.1418166
+  },
+  "rows": 29,
+  "coverage": {
+    "rows": 2211768,
+    "first": 1640995200,
+    "last": 1773701220,
+    "missing_minutes": 0,
+    "archives": 1740,
+    "unpublished_tail_minutes": 0,
+    "attribution": "Binance Vision · CC BY-NC-SA 4.0",
+    "source_rows": 2602080,
+    "feature_availability": {
+      "valid_5m": 0.9999982118606567,
+      "valid_15m": 0.9999936819076538,
+      "valid_60m": 0.9999732971191406,
+      "markPriceKlines_valid": 0.9980459213256836,
+      "indexPriceKlines_valid": 0.9921841025352478,
+      "fundingRate_valid": 1.0,
+      "metrics_valid": 0.9992544651031494
+    }
+  },
+  "decisions": 29,
+  "children": 18,
+  "holdout": "locked",
+  "verdict": "Преимущество не подтверждено",
+  "code": "4766c14f2872b9efe8552a38f6a3c2c0432f0244",
+  "elapsed": 292.6207797527313,
+  "remaining": 7.379220247268677,
+  "families": [
+    "HALL-GRU",
+    "LightGBM",
+    "Momentum",
+    "Ridge",
+    "Zero"
+  ],
+  "max_train_windows": 652858,
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "benchmark": {
+    "HALL-GRU-96": {
+      "device": "cuda",
+      "model": "HALL-GRU",
+      "width": 96,
+      "batch": 128,
+      "samples_s": 8302.025077795543,
+      "epoch_s": 5.920483200112358,
+      "vram_mib": 78.0
+    }
+  },
+  "pruned": [
+    {
+      "task": "d3cadb80c2f5b0e22e40d968",
+      "reason": "Skill ниже допуска и верхняя граница CI ниже нуля",
+      "skill": -0.03536135825236831
+    }
+  ],
+  "errors": 0,
+  "stop_details": {
+    "remaining_s": 7.398241728362336,
+    "selection_count": 29,
+    "evaluation_count": 29,
+    "reserve_fraction": 0.09
+  },
+  "best_fit": {
+    "candidate": "GRU96/base",
+    "mae": 8.28085332679234,
+    "skill": 0.002812318138173643,
+    "ci": [
+      0.0008381579658378159,
+      0.004601388764038293
+    ],
+    "fold": 0,
+    "windows": 49152,
+    "level": 0,
+    "eval": "1a6572311f2526d7bbc799e3"
+  }
+}
