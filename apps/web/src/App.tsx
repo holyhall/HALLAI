@@ -52,6 +52,7 @@ import { ForecastReplay } from './ForecastReplay'
 import { LiveMarket } from './LiveMarket'
 import { Resources, TrialReport, Stress } from './Operations'
 import { Campaigns } from './Campaigns'
+import { ResultsOverview } from './ResultsOverview'
 import './style.css'
 
 const sections = [
@@ -59,6 +60,7 @@ const sections = [
     'Рабочая область',
     [
       ['Обзор', LayoutDashboard],
+      ['Итоги', ChartNoAxesCombined],
       ['Рыночный терминал', ChartCandlestick],
       ['Центр данных', Database],
     ],
@@ -117,9 +119,11 @@ function Clock() {
 }
 function App() {
   const [page, setPage] = useState<string>(() =>
-      new URLSearchParams(location.search).has('campaign')
-        ? 'Автономное исследование'
-        : localStorage.getItem('hall-page') || 'Обзор',
+      new URLSearchParams(location.search).get('view') === 'results'
+        ? 'Итоги'
+        : new URLSearchParams(location.search).has('campaign')
+          ? 'Автономное исследование'
+          : localStorage.getItem('hall-page') || 'Обзор',
     ),
     [collapsed, setCollapsed] = useState(false)
   const [sets, setSets] = useState<Dataset[]>([]),
@@ -138,6 +142,15 @@ function App() {
     sets.find((x) => x.source === 'binance') ||
     sets[0]
   const navigate = (p: string) => {
+    const url = new URL(location.href)
+    if (p === 'Итоги') {
+      url.searchParams.set('view', 'results')
+      history.replaceState(null, '', url)
+    } else if (url.searchParams.get('view') === 'results') {
+      url.searchParams.delete('view')
+      if (p !== 'Автономное исследование') url.searchParams.delete('campaign')
+      history.replaceState(null, '', url)
+    }
     setPage(p)
     localStorage.setItem('hall-page', p)
     if (window.innerWidth < 900) setCollapsed(false)
@@ -391,6 +404,8 @@ function App() {
                         'Источники, покрытие и происхождение исследовательских данных.',
                       'Автономное исследование':
                         'Кампании, вычислительные бюджеты и проверка моделей на истории USD-M.',
+                      Итоги:
+                        'Результаты моделей на исторических данных. Показатели обновляются после каждого завершённого прогона.',
                       'Студия обучения': 'Конфигурация эксперимента, обучение и журнал выполнения.',
                       Эксперименты: 'Сопоставление моделей на хронологических выборках.',
                       Бэктест: 'Оценка прогнозов с задержкой и сценарными издержками.',
@@ -411,6 +426,7 @@ function App() {
             )}
           </div>
           {page === 'Автономное исследование' && <Campaigns />}
+          {page === 'Итоги' && <ResultsOverview />}
           {page === 'Обзор' &&
             jobs.some(
               (j) => j.kind === 'campaign' && ['running', 'queued', 'paused'].includes(j.state),

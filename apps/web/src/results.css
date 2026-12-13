@@ -1,0 +1,132 @@
+.outcome {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.outcome-toolbar,
+.outcome-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+.outcome-toolbar select {
+  max-width: 100%;
+}
+.outcome-toolbar a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.outcome-context {
+  align-items: baseline;
+}
+.outcome-context strong {
+  overflow-wrap: anywhere;
+}
+.outcome-context span,
+.outcome-card small {
+  color: var(--muted);
+}
+.outcome-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.outcome-grid .panel {
+  min-width: 0;
+}
+.outcome-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.outcome-number {
+  font-size: clamp(28px, 3vw, 42px);
+  line-height: 1.15;
+  letter-spacing: -0.04em;
+}
+.outcome-number small {
+  font-size: 0.46em;
+  letter-spacing: 0;
+}
+.outcome-card p,
+.outcome-card h3 {
+  margin: 0;
+}
+.outcome-card p {
+  min-height: 2.9em;
+}
+.outcome-card h3 {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 13px;
+}
+.outcome-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.outcome-bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(45px, 1fr) max-content;
+  gap: 8px;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 12px;
+}
+.outcome-name {
+  overflow-wrap: anywhere;
+}
+.outcome-value {
+  min-width: 8.2em;
+  text-align: right;
+}
+.outcome-track {
+  position: relative;
+  height: 18px;
+  background: linear-gradient(
+    to right,
+    transparent calc(50% - 0.5px),
+    #777987 calc(50% - 0.5px),
+    #777987 calc(50% + 0.5px),
+    transparent calc(50% + 0.5px)
+  );
+}
+.outcome-track i {
+  position: absolute;
+  top: 5px;
+  height: 8px;
+  background: currentColor;
+  border-radius: 2px;
+}
+.outcome .gain {
+  color: #77cfae;
+}
+.outcome .loss {
+  color: #ef96a1;
+}
+.outcome .flat {
+  color: var(--muted);
+}
+@media (max-width: 1100px) {
+  .outcome-grid {
+    grid-template-columns: 1fr;
+  }
+  .outcome-card p {
+    min-height: 0;
+  }
+}
+@media (max-width: 540px) {
+  .outcome-toolbar a {
+    margin-inline-start: 0;
+  }
+  .outcome-card {
+    padding: 12px;
+  }
+  .outcome-bars li {
+    font-size: 11px;
+  }
+}
