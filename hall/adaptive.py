@@ -90,6 +90,8 @@ def code_signature():
 def execute_adaptive(job, cfg):
     import torch
 
+    from . import research_memory
+
     dest = folder(job)
     dest.mkdir(parents=True, exist_ok=True)
     file = dest / "progress.json"
@@ -130,7 +132,11 @@ def execute_adaptive(job, cfg):
         from importlib.metadata import version as package_version
 
         audit = store.read(audit_path)
-        plan = policy.design(cfg, version(), audit)
+        plan = policy.design(
+            cfg,
+            version(),
+            audit if cfg.get("use_memory", True) else {**audit, "summary": {}},
+        )
         plan.update(
             wall_seconds=cfg["total_seconds"],
             implementation=code_signature(),
@@ -159,6 +165,46 @@ def execute_adaptive(job, cfg):
                 k: cfg[k] for k in ("fee_bps", "spread_bps", "delay_s", "threshold_bps")
             },
         )
+        plan["continuous"] = cfg["profile"] == "Continuous Adaptive"
+        plan["exploration"] = cfg.get("exploration", 0.30)
+        plan["memory_records"] = research_memory.sync(exclude=job)
+        plan["memory"] = (
+            research_memory.prior(plan) if cfg.get("use_memory", True) else []
+        )
+        # Historical implementations inform priorities; only identical implementations
+        # can replace a measured screening trial. Rebuild IDs under the new git version.
+        remembered = {}
+        for record in plan["memory"]:
+            sp = record["spec"]
+            if record["exact"]:
+                identity = policy.spec(
+                    plan,
+                    sp["family"],
+                    sp["variant"],
+                    sp["level"],
+                    sp["fold"],
+                    sp["seed"],
+                    sp["phase"],
+                )["id"]
+                remembered[identity] = {**record, "task": identity}
+        plan["remembered_ids"] = list(remembered)
+        plan["prior_rows"] = list(remembered.values())
+        if plan["memory"]:
+
+            def priority(k):
+                scores = [
+                    r["skill"]
+                    for r in plan["memory"]
+                    if r["spec"]["family"] == k
+                    and r["spec"]["phase"] == "screening"
+                    and r["skill"] is not None
+                ]
+                return (
+                    k not in policy.BASELINES,
+                    -(sum(scores) / len(scores) if scores else -1),
+                )
+
+            plan["families"].sort(key=priority)
         store.save(planfile, plan)
     state = (initial if initial.get("policy_version") else None) or {
         "id": job,
@@ -180,6 +226,11 @@ def execute_adaptive(job, cfg):
         "seeds": plan["seeds"],
         "feature_version": cd.FEATURE_VERSION,
         "policy_version": plan["version"],
+    }
+    state["memory_summary"] = {
+        "indexed": plan.get("memory_records", 0),
+        "matched": len(plan.get("memory", [])),
+        "reused": len(plan.get("remembered_ids", [])),
     }
     state.pop("stop_reason", None)
     state.pop("stopped_at", None)
@@ -351,7 +402,7 @@ def execute_adaptive(job, cfg):
                 consumed = set(state["tasks"])
                 selection, reason = policy.proposal(
                     {**plan, "wall_seconds": clock["limit"]},
-                    state["results"],
+                    [*plan.get("prior_rows", []), *state["results"]],
                     consumed,
                     remaining(),
                     estimate,
@@ -556,6 +607,9 @@ def execute_adaptive(job, cfg):
                     continue
             if not any(r["task"] == key for r in state["results"]):
                 state["results"].append(row)
+            if "memory_records" in plan:
+                with store.db() as db:
+                    research_memory.record_trial(db, job, plan, row)
             rec.update(status="completed", ended=time.time())
             if (
                 sp["fold"] == 0

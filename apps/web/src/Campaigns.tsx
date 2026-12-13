@@ -79,6 +79,7 @@ type Row = {
   stress_net: number | null
 }
 type Detail = Item & {
+  memory_summary?: { indexed: number; matched: number; reused: number }
   stage?: string
   stages?: Record<string, { status: string; error?: string }>
   results: Row[]
@@ -155,6 +156,9 @@ export function Campaigns() {
     [end, setEnd] = useState('')
   const [families, setFamilies] = useState(models),
     [hours, setHours] = useState(6),
+    [repeat, setRepeat] = useState(false),
+    [useMemory, setUseMemory] = useState(true),
+    [exploration, setExploration] = useState(30),
     [developmentScope, setDevelopmentScope] = useState('auto'),
     [folds, setFolds] = useState(3),
     [limit, setLimit] = useState(80),
@@ -222,10 +226,19 @@ export function Campaigns() {
         end: profile.includes('Adaptive') ? '2026-12-12' : end || null,
         models: families,
         ...(profile.includes('Adaptive')
-          ? { fold_count: folds, max_trials: limit, reserve_fraction: reserve / 100 }
+          ? {
+              repeat_until_stopped: profile === 'Continuous Adaptive' && repeat,
+              use_memory: useMemory,
+              exploration: exploration / 100,
+              fold_count: folds,
+              max_trials: limit,
+              reserve_fraction: reserve / 100,
+            }
           : {}),
         compute_seconds: Math.round(hours * 3600),
-        ...(profile === 'Adaptive Custom' ? { development_scope: developmentScope } : {}),
+        ...(profile === 'Adaptive Custom' || profile === 'Continuous Adaptive'
+          ? { development_scope: developmentScope }
+          : {}),
         fee_bps: fee,
         spread_bps: spread,
         delay_s: delay,
@@ -289,10 +302,12 @@ export function Campaigns() {
                   value={profile}
                   onChange={(e) => {
                     setProfile(e.target.value)
+                    setLimit(e.target.value === 'Continuous Adaptive' ? 10000 : 80)
                     setEnd('')
                   }}
                 >
                   {[
+                    'Continuous Adaptive',
                     'Night Adaptive',
                     'Adaptive Smoke',
                     'Adaptive 12h',
@@ -303,7 +318,9 @@ export function Campaigns() {
                     'Autonomous 24h',
                     'Custom',
                   ].map((p) => (
-                    <option key={p}>{p}</option>
+                    <option key={p} value={p}>
+                      {p === 'Continuous Adaptive' ? 'Непрерывное адаптивное исследование' : p}
+                    </option>
                   ))}
                 </select>
               </Field>
@@ -334,7 +351,7 @@ export function Campaigns() {
                   onChange={(e) => setEnd(e.target.value)}
                 />
               </Field>
-              {profile === 'Adaptive Custom' && (
+              {(profile === 'Adaptive Custom' || profile === 'Continuous Adaptive') && (
                 <Field label="История development">
                   <select
                     value={developmentScope}
@@ -346,14 +363,14 @@ export function Campaigns() {
                   </select>
                 </Field>
               )}
-              {profile.endsWith('Custom') && (
+              {(profile.endsWith('Custom') || profile === 'Continuous Adaptive') && (
                 <Field label="Бюджет, часы">
                   <input
                     required
                     type="number"
                     step=".01"
                     min=".01"
-                    max="48"
+                    max={profile.includes('Adaptive') ? 168 : 48}
                     value={hours}
                     onChange={(e) => setHours(+e.target.value)}
                   />
@@ -361,6 +378,37 @@ export function Campaigns() {
               )}
               {profile.includes('Adaptive') && (
                 <>
+                  {profile === 'Continuous Adaptive' && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={repeat}
+                        onChange={(e) => setRepeat(e.target.checked)}
+                      />{' '}
+                      Повторять циклы до ручной остановки
+                    </label>
+                  )}
+                  <Field label="Исследовательская память">
+                    <select
+                      value={useMemory ? 'continue' : 'new'}
+                      onChange={(e) => setUseMemory(e.target.value === 'continue')}
+                    >
+                      <option value="continue">Продолжить накопленное исследование</option>
+                      <option value="new">Новое исследование без памяти</option>
+                    </select>
+                  </Field>
+                  {profile === 'Continuous Adaptive' && (
+                    <Field label="Доля поиска альтернатив, %">
+                      <input
+                        type="number"
+                        min="0"
+                        max="100"
+                        required
+                        value={exploration}
+                        onChange={(e) => setExploration(+e.target.value)}
+                      />
+                    </Field>
+                  )}
                   <Field label="Фолды подтверждения">
                     <input
                       type="number"
@@ -375,7 +423,7 @@ export function Campaigns() {
                     <input
                       type="number"
                       min="4"
-                      max="160"
+                      max="100000"
                       required
                       value={limit}
                       onChange={(e) => setLimit(+e.target.value)}
@@ -471,6 +519,13 @@ export function Campaigns() {
             <div>
               <div className="campaign-meta">
                 <Badge tone="purple">{d.config.profile}</Badge>
+                {d.memory_summary && (
+                  <span>
+                    Память при старте · {d.memory_summary.indexed} записей ·{' '}
+                    {d.memory_summary.matched} сопоставимых · {d.memory_summary.reused} повторов
+                    учтено
+                  </span>
+                )}
                 <Badge>{stateName(d.state)}</Badge>
               </div>
               <h2>

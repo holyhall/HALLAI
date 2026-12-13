@@ -461,6 +461,17 @@ def trial(
             "quantile_coverage": (actual[:, None] <= quantiles).mean(0).tolist(),
         }
     replay_start = time.monotonic()
+    if training is not None:
+        from io import BytesIO
+
+        buffer = BytesIO()
+        arrays = {"available_at": b["available_at"][ix], "forecast_bps": pred}
+        if logits is not None:
+            arrays.update(logits=logits, quantiles=quantiles)
+        np.savez_compressed(buffer, **arrays)
+        artifact = buffer.getvalue()
+        store.atomic(dest / "predictions.npz", artifact)
+        info["predictions_sha256"] = store.digest(artifact)
     scored = score(b, s, ix, pred, cfg, tick)
     return dict(
         **scored,

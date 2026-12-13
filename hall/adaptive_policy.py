@@ -10,6 +10,7 @@ PROFILES = {
     "Adaptive 12h": 43200,
     "Adaptive 24h": 86400,
     "Adaptive Custom": None,
+    "Continuous Adaptive": None,
 }
 VERSION = "adaptive-mae/1"
 BASELINES = ("Zero", "Momentum", "Ridge", "LightGBM")
@@ -40,7 +41,7 @@ BASE = {
 
 def design(cfg, code, audit):
     short = cfg["profile"] == "Adaptive Smoke" or (
-        cfg["profile"] == "Adaptive Custom"
+        cfg["profile"] in ("Adaptive Custom", "Continuous Adaptive")
         and (
             cfg.get("development_scope") == "month"
             or (
@@ -131,6 +132,19 @@ def spec(
         "level": level,
         "phase": phase,
     }
+    if variant.startswith("search-"):
+        # Deterministic low-discrepancy sweep; the variant reconstructs the finalist exactly.
+        n = int(variant.split("-")[1])
+        u = n * 0.618033988749895 % 1
+        v = n * 0.414213562373095 % 1
+        if model == "LightGBM":
+            config.update(leaves=3 + int(61 * u), min_child=10 + int(480 * v))
+        elif model == "Ridge":
+            config["alpha"] = round(10 ** (-2 + 5 * u), 6)
+        else:
+            config.update(
+                lr=round(lr * 2 ** (4 * u - 2), 8), dropout=round(0.05 + 0.35 * v, 4)
+            )
     identity = fingerprint(
         [
             plan["version"],
@@ -312,6 +326,61 @@ def proposal(plan, rows, attempted, remaining, estimate, accesses=0):
                         r["skill"],
                     )
                 )
+    if plan.get("continuous"):
+        history = plan.get("memory", [])
+        observations = [
+            r
+            for r in [*[r for r in history if not r["exact"]], *selected]
+            if r["skill"] is not None and r["spec"]["level"] == 0
+        ]
+        families = [k for k in plan["families"] if k not in ("Momentum", "Zero")]
+        counts = {
+            k: sum(
+                r["spec"]["family"] == k and r["spec"]["variant"].startswith("search-")
+                for r in observations
+            )
+            for k in families
+        }
+        quality = {
+            k: [r["skill"] for r in observations if r["spec"]["family"] == k]
+            for k in families
+        }
+        explore = ((sum(counts.values()) + 1) * 0.618033988749895 % 1) < plan[
+            "exploration"
+        ]
+
+        def priority(k):
+            avg = sum(quality[k]) / len(quality[k]) if quality[k] else -1
+            return (counts[k], -avg, k) if explore else (-avg, counts[k], k)
+
+        for k in sorted(families, key=priority):
+            previous = [r for r in observations if r["spec"]["family"] == k]
+            tried = [
+                int(r["spec"]["variant"].split("-")[1])
+                for r in previous
+                if r["spec"]["variant"].startswith("search-") and r.get("exact", True)
+            ]
+            first = max(tried, default=0) + 1
+            parent = max(previous, key=lambda r: r["skill"], default=None)
+            for n in range(first, first + 512):
+                candidate = spec(
+                    plan,
+                    k,
+                    f"search-{n}",
+                    phase="refinement",
+                    parent=parent["task"] if parent else None,
+                )
+                if candidate["id"] not in attempted:
+                    break
+            else:
+                continue
+            add(
+                candidate,
+                "Исследование альтернатив"
+                if explore
+                else "Развитие семейства по среднему screening skill",
+                parent["skill"] if parent else None,
+            )
     budget = plan["wall_seconds"]
     in_confirm = any(r["spec"]["phase"] == "confirmation" for r in rows) or any(
         s["id"] in attempted for s, _, _ in confirmation
@@ -319,8 +388,15 @@ def proposal(plan, rows, attempted, remaining, estimate, accesses=0):
     reserve = budget * plan["reserve_fraction"]
     reserve_report = min(60, max(4, budget * 0.012))
     declined = False
+    if plan.get("continuous") and len(attempted) >= max(
+        len(plan["families"]), plan["max_trials"] - len(confirmation)
+    ):
+        in_confirm = True
+    remembered = set(plan.get("remembered_ids", []))
     for s, why, ev in ([] if in_confirm else stages) + confirmation:
-        if s["id"] in attempted:
+        if s["id"] in attempted or (
+            s["phase"] != "confirmation" and s["id"] in remembered
+        ):
             continue
         if (
             s["phase"] == "confirmation"

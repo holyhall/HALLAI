@@ -263,8 +263,38 @@ def run_one(row):
                   WHEN 'pausing' THEN 'paused' ELSE ? END,error=?,result=?,updated=? WHERE id=?""",
             (state, error, json.dumps(result), time.time(), job),
         )
-    with store.db() as c:
         final = c.execute("SELECT state FROM jobs WHERE id=?", (job,)).fetchone()[0]
+        if final == "completed" and row["kind"] == "campaign":
+            cfg = json.loads(row["config"])
+            if (
+                cfg.get("repeat_until_stopped")
+                and result
+                and result.get("trials", 0) > 0
+                and result.get("reason")
+                in (
+                    "budget_exhausted",
+                    "deadline",
+                    "trial_limit",
+                    "exhausted_search_space",
+                )
+            ):
+                # The successor and predecessor commit together even on a power loss.
+                import uuid
+
+                now = time.time()
+                cfg.update(use_memory=True, previous_cycle=job)
+                c.execute(
+                    "INSERT INTO jobs VALUES(?,?,?,?,?,?,NULL,NULL,?)",
+                    (
+                        uuid.uuid4().hex[:16],
+                        "campaign",
+                        "queued",
+                        json.dumps(cfg),
+                        now,
+                        now,
+                        row["priority"],
+                    ),
+                )
     cfg = json.loads(row["config"])
     if row["kind"] == "campaign" and final in (
         "failed",

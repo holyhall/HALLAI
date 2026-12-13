@@ -51,11 +51,12 @@ class Campaign(Strict):
         "Night Adaptive",
         "Adaptive 12h",
         "Adaptive 24h",
+        "Continuous Adaptive",
         "Adaptive Custom",
     ] = "Night"
     start: date = date(2022, 1, 1)
     end: date | None = None
-    compute_seconds: int = Field(21600, ge=30, le=172800)
+    compute_seconds: int = Field(21600, ge=30, le=604800)
     total_seconds: int | None = Field(None, ge=60, le=604800)
     models: list[Literal["HALL-TCN", "HALL-GRU", "HALL-Transformer"]] = Field(
         default_factory=lambda: list(MODELS), min_length=1, max_length=3
@@ -67,13 +68,18 @@ class Campaign(Strict):
     large: bool = False
     development_scope: Literal["auto", "full", "month"] = "auto"
     fold_count: int = Field(3, ge=3, le=5)
-    max_trials: int = Field(80, ge=4, le=160)
+    max_trials: int = Field(80, ge=4, le=100000)
+    repeat_until_stopped: bool = False
+    use_memory: bool = True
+    exploration: float = Field(0.30, ge=0, le=1)
     reserve_fraction: float = Field(0.09, ge=0.05, le=0.10)
 
     @model_validator(mode="after")
     def limits(self):
         from .adaptive_policy import PROFILES
 
+        if self.repeat_until_stopped and self.profile != "Continuous Adaptive":
+            raise ValueError("Повтор циклов доступен в непрерывном режиме")
         if self.profile in PROFILES:
             if (
                 self.symbol != "BTCUSDT"
@@ -82,7 +88,7 @@ class Campaign(Strict):
                 or len(self.models) != len(set(self.models))
                 or (
                     self.development_scope != "auto"
-                    and self.profile != "Adaptive Custom"
+                    and self.profile not in ("Adaptive Custom", "Continuous Adaptive")
                 )
                 or self.large
             ):
