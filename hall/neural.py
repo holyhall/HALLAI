@@ -1,5 +1,5 @@
 """Causal multi-horizon models, atomic epoch checkpoints and bounded training."""
-import copy
+
 import hashlib
 import json
 import math
@@ -10,134 +10,180 @@ import numpy as np
 import torch
 from torch import nn
 from torch.nn import functional as F
-from torch.utils.data import DataLoader,Dataset
-from . import store
+from torch.utils.data import DataLoader, Dataset
 from .research import FEATURES
 
 
 class Residual(nn.Module):
-    def __init__(self,width,dilation):
+    def __init__(self, width, dilation):
         super().__init__()
-        self.padding=2*dilation
-        self.layers=nn.ModuleList(nn.Conv1d(width,width,3,dilation=dilation) for _ in range(2))
-        self.norms=nn.ModuleList(nn.LayerNorm(width) for _ in range(2))
-        self.drop=nn.Dropout(.10)
+        self.padding = 2 * dilation
+        self.layers = nn.ModuleList(
+            nn.Conv1d(width, width, 3, dilation=dilation) for _ in range(2)
+        )
+        self.norms = nn.ModuleList(nn.LayerNorm(width) for _ in range(2))
+        self.drop = nn.Dropout(0.10)
 
-    def forward(self,x):
-        residual=x
-        for conv,norm in zip(self.layers,self.norms):
-            z=conv(F.pad(x.transpose(1,2),(self.padding,0))).transpose(1,2)
-            x=self.drop(F.gelu(norm(z)))
-        return x+residual
+    def forward(self, x):
+        residual = x
+        for conv, norm in zip(self.layers, self.norms):
+            z = conv(F.pad(x.transpose(1, 2), (self.padding, 0))).transpose(1, 2)
+            x = self.drop(F.gelu(norm(z)))
+        return x + residual
 
 
 class Network(nn.Module):
-    def __init__(self,c):
+    def __init__(self, c):
         super().__init__()
-        self.kind=c.model
-        self.count=len(c.horizons)
-        self.embed=nn.Linear(len(FEATURES),c.width)
-        if c.model=="HALL-TCN":
-            self.core=nn.Sequential(*(Residual(c.width,2**i) for i in range(4)))
-        elif c.model=="HALL-GRU":
-            self.core=nn.GRU(c.width,c.width,2,batch_first=True,dropout=.1)
-        else:
-            layer=nn.TransformerEncoderLayer(c.width,4,c.width*2,.1,batch_first=True,activation="gelu")
-            self.pos=nn.Parameter(torch.zeros(1,c.window,c.width))
-            nn.init.normal_(self.pos,std=.02)
-            self.core=nn.TransformerEncoder(layer,2,enable_nested_tensor=False)
-        self.head=nn.Sequential(nn.LayerNorm(c.width),nn.Linear(c.width,7*self.count))
+        self.kind = c.model
+        self.count = len(c.horizons)
+        from .cross import COLUMNS
 
-    def forward(self,x):
-        x=self.embed(x)
-        if self.kind=="HALL-GRU":
-            x,_=self.core(x)
-        elif self.kind=="HALL-Transformer":
-            mask=torch.ones(x.shape[1],x.shape[1],device=x.device,dtype=torch.bool).triu(1)
-            x=self.core(x+self.pos[:,:x.shape[1]],mask=mask)
+        self.embed = nn.Linear(
+            len(FEATURES) + (len(COLUMNS) if c.companion else 0), c.width
+        )
+        if c.model == "HALL-TCN":
+            self.core = nn.Sequential(*(Residual(c.width, 2**i) for i in range(4)))
+        elif c.model == "HALL-GRU":
+            self.core = nn.GRU(c.width, c.width, 2, batch_first=True, dropout=0.1)
         else:
-            x=self.core(x)
-        v=self.head(x[:,-1]).reshape(-1,self.count,7).float()
-        median=v[:,:,5]
-        q=torch.stack([median-F.softplus(v[:,:,4]),median,median+F.softplus(v[:,:,6])],dim=-1)
-        return v[:,:,0],v[:,:,1:4],q
+            layer = nn.TransformerEncoderLayer(
+                c.width, 4, c.width * 2, 0.1, batch_first=True, activation="gelu"
+            )
+            self.pos = nn.Parameter(torch.zeros(1, c.window, c.width))
+            nn.init.normal_(self.pos, std=0.02)
+            self.core = nn.TransformerEncoder(layer, 2, enable_nested_tensor=False)
+        self.head = nn.Sequential(
+            nn.LayerNorm(c.width), nn.Linear(c.width, 7 * self.count)
+        )
+
+    def forward(self, x):
+        x = self.embed(x)
+        if self.kind == "HALL-GRU":
+            x, _ = self.core(x)
+        elif self.kind == "HALL-Transformer":
+            mask = torch.ones(
+                x.shape[1], x.shape[1], device=x.device, dtype=torch.bool
+            ).triu(1)
+            x = self.core(x + self.pos[:, : x.shape[1]], mask=mask)
+        else:
+            x = self.core(x)
+        v = self.head(x[:, -1]).reshape(-1, self.count, 7).float()
+        median = v[:, :, 5]
+        q = torch.stack(
+            [median - F.softplus(v[:, :, 4]), median, median + F.softplus(v[:, :, 6])],
+            dim=-1,
+        )
+        return v[:, :, 0], v[:, :, 1:4], q
 
 
 class Windows(Dataset):
-    def __init__(self,x,ix,w,y=None):
-        self.x=torch.from_numpy(x)
-        self.ix=ix
-        self.w=w
-        self.y=torch.from_numpy(y) if y is not None else None
+    def __init__(self, x, ix, w, y=None):
+        self.x = torch.from_numpy(x)
+        self.ix = ix
+        self.w = w
+        self.y = torch.from_numpy(y) if y is not None else None
+
     def __len__(self):
         return len(self.ix)
-    def __getitem__(self,k):
-        i=self.ix[k]
-        x=self.x[i-self.w+1:i+1]
-        return x if self.y is None else (x,self.y[i])
+
+    def __getitem__(self, k):
+        i = self.ix[k]
+        x = self.x[i - self.w + 1 : i + 1]
+        return x if self.y is None else (x, self.y[i])
 
 
-def objective(out,y):
-    p,cls,q=out
-    label=(y>1).long()+(y>=-1).long()
-    target=y/10
-    err=target[:,:,None]-q
-    taus=y.new_tensor([.1,.5,.9])
-    return (F.huber_loss(p,target)+.5*F.cross_entropy(cls.flatten(0,1),label.flatten())
-            +torch.maximum(taus*err,(taus-1)*err).mean())
+def objective(out, y):
+    p, cls, q = out
+    label = (y > 1).long() + (y >= -1).long()
+    target = y / 10
+    err = target[:, :, None] - q
+    taus = y.new_tensor([0.1, 0.5, 0.9])
+    return (
+        F.huber_loss(p, target)
+        + 0.5 * F.cross_entropy(cls.flatten(0, 1), label.flatten())
+        + torch.maximum(taus * err, (taus - 1) * err).mean()
+    )
 
 
-def predict_net(model,x,indices,window,batch):
+def predict_net(model, x, indices, window, batch):
     model.eval()
-    device=next(model.parameters()).device
-    parts=[[],[],[]]
+    device = next(model.parameters()).device
+    parts = [[], [], []]
     with torch.inference_mode():
-        for xb in DataLoader(Windows(x,indices,window),batch_size=batch):
-            for dest,v in zip(parts,model(xb.to(device))):
+        for xb in DataLoader(Windows(x, indices, window), batch_size=batch):
+            for dest, v in zip(parts, model(xb.to(device))):
                 dest.append(v.cpu().numpy())
-    p,logits,q=(np.concatenate(a) for a in parts)
-    return [(p[:,j]*10,logits[:,j],q[:,j]*10) for j in range(p.shape[1])]
+    p, logits, q = (np.concatenate(a) for a in parts)
+    return [(p[:, j] * 10, logits[:, j], q[:, j] * 10) for j in range(p.shape[1])]
 
 
-def checkpoint(path,payload):
-    tmp=path.with_suffix(".tmp")
+def checkpoint(path, payload):
+    tmp = path.with_suffix(".tmp")
     try:
-        torch.save(payload,tmp)
-        os.replace(tmp,path)
+        torch.save(payload, tmp)
+        os.replace(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 
 
-def train_net(c,s,dest,log,boundary):
-    cpu=c.device=="cpu" or (c.device=="auto" and not torch.cuda.is_available())
+def train_net(c, s, dest, log, boundary):
+    cpu = c.device == "cpu" or (c.device == "auto" and not torch.cuda.is_available())
     if not cpu and not torch.cuda.is_available():
         raise ValueError("CUDA недоступна. Выберите профиль CPU.")
-    device=torch.device("cpu" if cpu else "cuda")
-    torch.set_num_threads(4)
+    device = torch.device("cpu" if cpu else "cuda")
+    from .resources import budget
+
+    limits = budget()
+    torch.set_num_threads(limits.cpu_threads)
     torch.manual_seed(c.seed)
     if not cpu:
         torch.cuda.manual_seed_all(c.seed)
-        torch.cuda.set_per_process_memory_fraction(.70)
-        torch.backends.cudnn.benchmark=False
-        torch.backends.cudnn.deterministic=True
-    model=Network(c).to(device)
-    opt=torch.optim.AdamW(model.parameters(),lr=c.lr)
-    sched=torch.optim.lr_scheduler.CosineAnnealingLR(opt,T_max=c.epochs)
-    scaler=torch.amp.GradScaler("cuda",enabled=not cpu)
-    key=hashlib.sha256(json.dumps(c.model_dump(),sort_keys=True).encode()+ (dest/"preprocess.json").read_bytes()).hexdigest()
-    path=dest/"checkpoint.pt"
-    epoch=step=stale=0
-    elapsed=0.
-    best=float("inf")
-    batch=c.batch
+        torch.cuda.set_per_process_memory_fraction(limits.vram_fraction)
+        torch.backends.cudnn.benchmark = False
+        torch.backends.cudnn.deterministic = True
+    model = Network(c).to(device)
+    opt = torch.optim.AdamW(model.parameters(), lr=c.lr)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=c.epochs)
+    scaler = torch.amp.GradScaler("cuda", enabled=not cpu)
+    key = hashlib.sha256(
+        json.dumps(
+            c.model_dump(
+                exclude={"alpha"}
+                if c.companion
+                else {"alpha", "companion", "max_age_s"}
+            ),
+            sort_keys=True,
+        ).encode()
+        + (dest / "preprocess.json").read_bytes()
+    ).hexdigest()
+    path = dest / "checkpoint.pt"
+    epoch = step = stale = 0
+    elapsed = 0.0
+    best = float("inf")
+    batch = c.batch
+
     def snapshot():
-        return dict(version=1,key=key,model=model.state_dict(),optimizer=opt.state_dict(),
-                    scheduler=sched.state_dict(),scaler=scaler.state_dict(),epoch=epoch,step=step,
-                    best=best,stale=stale,elapsed=elapsed,batch=batch,rng=torch.get_rng_state(),
-                    cuda_rng=None if cpu else torch.cuda.get_rng_state())
+        return dict(
+            version=1,
+            key=key,
+            model=model.state_dict(),
+            optimizer=opt.state_dict(),
+            scheduler=sched.state_dict(),
+            scaler=scaler.state_dict(),
+            epoch=epoch,
+            step=step,
+            best=best,
+            stale=stale,
+            elapsed=elapsed,
+            batch=batch,
+            rng=torch.get_rng_state(),
+            cuda_rng=None if cpu else torch.cuda.get_rng_state(),
+        )
+
     def restore():
-        state=torch.load(path,map_location="cpu",weights_only=True)
-        if state["key"]!=key:
+        state = torch.load(path, map_location="cpu", weights_only=True)
+        if state["key"] != key:
             raise ValueError("Несовместимый checkpoint")
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["optimizer"])
@@ -147,68 +193,114 @@ def train_net(c,s,dest,log,boundary):
         if not cpu and state["cuda_rng"] is not None:
             torch.cuda.set_rng_state(state["cuda_rng"])
         return state
+
     if path.exists():
-        state=restore()
-        epoch,step,stale,best,elapsed,batch=(state[k] for k in ("epoch","step","stale","best","elapsed","batch"))
-        log("resume",{"epoch":epoch,"step":step})
+        state = restore()
+        epoch, step, stale, best, elapsed, batch = (
+            state[k] for k in ("epoch", "step", "stale", "best", "elapsed", "batch")
+        )
+        log("resume", {"epoch": epoch, "step": step})
     else:
-        checkpoint(path,snapshot())
-    train=Windows(s.x,s.splits["train"],c.window,s.y)
-    val=Windows(s.x,s.splits["validation"],c.window,s.y)
-    retries=0
-    while epoch<c.epochs and stale<c.patience and elapsed<c.max_seconds:
+        checkpoint(path, snapshot())
+    train = Windows(s.x, s.splits["train"], c.window, s.y)
+    val = Windows(s.x, s.splits["validation"], c.window, s.y)
+    retries = 0
+    while epoch < c.epochs and stale < c.patience and elapsed < c.max_seconds:
         boundary()
-        ts=time.monotonic()
+        ts = time.monotonic()
         model.train()
-        train_sum=0.
+        train_sum = 0.0
         try:
-            for x,y in DataLoader(train,batch_size=batch):
+            for x, y in DataLoader(train, batch_size=batch):
                 opt.zero_grad(set_to_none=True)
-                with torch.autocast(device.type,enabled=not cpu):
-                    loss=objective(model(x.to(device)),y.to(device))
+                with torch.autocast(device.type, enabled=not cpu):
+                    loss = objective(model(x.to(device)), y.to(device))
                 if not torch.isfinite(loss):
                     raise ValueError("Loss NaN/Inf")
                 scaler.scale(loss).backward()
                 scaler.unscale_(opt)
-                norm=nn.utils.clip_grad_norm_(model.parameters(),1.,error_if_nonfinite=True)
+                norm = nn.utils.clip_grad_norm_(
+                    model.parameters(), 1.0, error_if_nonfinite=True
+                )
                 scaler.step(opt)
                 scaler.update()
-                train_sum+=loss.item()*len(x)
-                step+=1
-                if time.monotonic()-ts+elapsed>c.max_seconds:
-                    raise TimeoutError("Исчерпан бюджет времени внутри эпохи; доступен предыдущий checkpoint")
+                train_sum += loss.item() * len(x)
+                step += 1
+                if time.monotonic() - ts + elapsed > c.max_seconds:
+                    raise TimeoutError(
+                        "Исчерпан бюджет времени внутри эпохи; доступен предыдущий checkpoint"
+                    )
             model.eval()
             with torch.inference_mode():
-                valid=sum(objective(model(x.to(device)),y.to(device)).item()*len(x) for x,y in DataLoader(val,batch_size=batch))/len(val)
+                valid = 0.0
+                sums = torch.zeros(3, len(c.horizons), device=device)
+                for x, y in DataLoader(val, batch_size=batch):
+                    y = y.to(device)
+                    out = model(x.to(device))
+                    valid += objective(out, y).item() * len(x) / len(val)
+                    label = (y > 1).long() + (y >= -1).long()
+                    prob = out[1].softmax(-1)
+                    sums[0] += (out[0] * 10 - y).abs().sum(0)
+                    sums[1] += (prob.argmax(-1) == label).sum(0)
+                    sums[2] += (prob - F.one_hot(label, 3)).square().sum(-1).sum(0)
+                val_scores = (sums / len(val)).cpu().tolist()
         except torch.OutOfMemoryError:
-            if cpu or batch<=4 or retries>=3:
+            if cpu or batch <= 4 or retries >= 3:
                 raise
             opt.zero_grad(set_to_none=True)
             torch.cuda.empty_cache()
-            step=restore()["step"]
-            retries+=1
-            batch=max(4,batch//2)
-            log("oom",{"batch":batch,"retry":retries})
+            step = restore()["step"]
+            retries += 1
+            batch = max(4, batch // 2)
+            log("oom", {"batch": batch, "retry": retries})
             continue
         if not math.isfinite(valid):
             raise ValueError("Validation loss NaN/Inf")
-        lr=opt.param_groups[0]["lr"]
+        lr = opt.param_groups[0]["lr"]
         sched.step()
-        epoch+=1
-        if valid<best:
-            best,stale=valid,0
-            checkpoint(dest/"weights.pt",model.state_dict())
+        epoch += 1
+        if valid < best:
+            best, stale = valid, 0
+            checkpoint(dest / "weights.pt", model.state_dict())
         else:
-            stale+=1
-        duration=time.monotonic()-ts
-        elapsed+=duration
-        checkpoint(path,snapshot())
-        log("epoch",dict(epoch=epoch,epochs=c.epochs,step=step,train_loss=train_sum/len(train),
-                         validation_loss=valid,lr=lr,gradient_norm=float(norm),samples_s=len(train)/duration,
-                         seconds=duration,eta_seconds=duration*(c.epochs-epoch),batch=batch,
-                         checkpoint=time.time(),vram_mib=0 if cpu else torch.cuda.max_memory_allocated()/2**20))
+            stale += 1
+        duration = time.monotonic() - ts
+        elapsed += duration
+        checkpoint(path, snapshot())
+        log(
+            "epoch",
+            dict(
+                epoch=epoch,
+                epochs=c.epochs,
+                step=step,
+                train_loss=train_sum / len(train),
+                validation_loss=valid,
+                lr=lr,
+                gradient_norm=float(norm),
+                samples_s=len(train) / duration,
+                seconds=duration,
+                eta_seconds=duration * (c.epochs - epoch),
+                batch=batch,
+                checkpoint=time.time(),
+                per_horizon={
+                    str(h): dict(
+                        mae_bps=val_scores[0][j],
+                        accuracy=val_scores[1][j],
+                        brier=val_scores[2][j],
+                    )
+                    for j, h in enumerate(c.horizons)
+                },
+                vram_mib=0 if cpu else torch.cuda.max_memory_allocated() / 2**20,
+            ),
+        )
         boundary()
-    model.load_state_dict(torch.load(dest/"weights.pt",map_location=device,weights_only=True))
-    return model,dict(device=str(device),name="CPU" if cpu else torch.cuda.get_device_name(0),
-                      parameters=sum(p.numel() for p in model.parameters()),epochs=epoch,best_validation_loss=best)
-
+    model.load_state_dict(
+        torch.load(dest / "weights.pt", map_location=device, weights_only=True)
+    )
+    return model, dict(
+        device=str(device),
+        name="CPU" if cpu else torch.cuda.get_device_name(0),
+        parameters=sum(p.numel() for p in model.parameters()),
+        epochs=epoch,
+        best_validation_loss=best,
+    )

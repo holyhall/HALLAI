@@ -3,18 +3,36 @@ import numpy as np
 from .research import classes
 
 
-def fit_trees(c,s):
-    tr,va=s.splits["train"],s.splits["validation"]
-    params=dict(n_estimators=150,learning_rate=.04,num_leaves=15,n_jobs=4,random_state=c.seed,verbosity=-1)
-    models=[]
+def fit_trees(c, s):
+    tr, va = s.splits["train"], s.splits["validation"]
+    params = dict(
+        n_estimators=150,
+        learning_rate=0.04,
+        num_leaves=15,
+        n_jobs=4,
+        random_state=c.seed,
+        verbosity=-1,
+    )
+    models = []
     for j in range(len(s.offsets)):
-        X,y=s.x[tr],s.y[tr,j]
-        reg=lgb.LGBMRegressor(**params).fit(X,y,eval_set=[(s.x[va],s.y[va,j])],
-                                               callbacks=[lgb.early_stopping(12,verbose=False)])
-        labels=classes(y)
-        clf=None
-        if len(set(labels))>1:
-            clf=lgb.LGBMClassifier(**params).fit(X,labels)
-        models.append((reg,clf,np.bincount(labels,minlength=3)+1,np.quantile(y-reg.predict(X),[.1,.5,.9])))
+        X, y = s.x[tr], s.y[tr, j]
+        reg = lgb.LGBMRegressor(**params).fit(
+            X,
+            y,
+            eval_X=s.x[va],
+            eval_y=s.y[va, j],
+            callbacks=[lgb.early_stopping(12, verbose=False)],
+        )
+        labels = classes(y)
+        clf = None
+        if len(set(labels)) > 1:
+            clf = lgb.LGBMClassifier(**params).fit(X, labels)
+        models.append(
+            (
+                reg,
+                clf,
+                np.bincount(labels, minlength=3) + 1,
+                np.quantile(y - reg.predict(X), [0.1, 0.5, 0.9]),
+            )
+        )
     return models
-

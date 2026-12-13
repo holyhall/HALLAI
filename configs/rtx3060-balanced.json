@@ -1,0 +1,1 @@
+{"model":"HALL-TCN","horizons":[60,300],"window":64,"seed":42,"epochs":12,"width":64,"batch":64,"device":"cuda","max_seconds":1800}

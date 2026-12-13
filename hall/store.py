@@ -51,7 +51,9 @@ def atomic(path, content):
 
 
 def save(path, value):
-    atomic(path, json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2).encode())
+    atomic(
+        path, json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2).encode()
+    )
 
 
 def read(path):
@@ -72,19 +74,42 @@ def submit(kind, config, priority=0):
     identifier = uuid.uuid4().hex[:16]
     now = time.time()
     with db() as c:
-        c.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?,NULL,NULL,?)",
-                  (identifier, kind, "queued", json.dumps(config), now, now, priority))
+        c.execute("BEGIN IMMEDIATE")
+        if (
+            c.execute("SELECT COUNT(*) FROM jobs WHERE state='queued'").fetchone()[0]
+            >= 64
+        ):
+            raise ValueError("Очередь заполнена (64 задачи)")
+        c.execute(
+            "INSERT INTO jobs VALUES(?,?,?,?,?,?,NULL,NULL,?)",
+            (identifier, kind, "queued", json.dumps(config), now, now, priority),
+        )
     return identifier
 
 
 def emit(job, kind, body):
     with db() as c:
-        c.execute("INSERT INTO events(job,created,kind,body) VALUES(?,?,?,?)",
-                  (job,time.time(),kind,json.dumps(body,ensure_ascii=False,allow_nan=False)))
+        c.execute(
+            "INSERT INTO events(job,created,kind,body) VALUES(?,?,?,?)",
+            (
+                job,
+                time.time(),
+                kind,
+                json.dumps(body, ensure_ascii=False, allow_nan=False),
+            ),
+        )
 
 
 def jobs():
     with db() as c:
-        rows = c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT 200").fetchall()
-    return [dict(dict(row), config=json.loads(row["config"]), result=json.loads(row["result"] or "null")) for row in rows]
-
+        rows = c.execute(
+            "SELECT * FROM jobs ORDER BY created DESC LIMIT 200"
+        ).fetchall()
+    return [
+        dict(
+            dict(row),
+            config=json.loads(row["config"]),
+            result=json.loads(row["result"] or "null"),
+        )
+        for row in rows
+    ]
