@@ -80,7 +80,9 @@ export function Candles({ bars, step = 60 }: { bars: Bar[]; step?: number }) {
 }
 export function Lines({
   sets,
+  axis,
 }: {
+  axis?: string
   sets: { name: string; color: string; points: { time: number; value: number }[] }[]
 }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -94,7 +96,12 @@ export function Lines({
         attributionLogo: true,
       },
       grid: { vertLines: { color: '#22232b' }, horzLines: { color: '#282930' } },
-      timeScale: { timeVisible: true, secondsVisible: true },
+      timeScale: {
+        timeVisible: !axis,
+        secondsVisible: !axis,
+        ...(axis ? { tickMarkFormatter: (v: Time) => String(Number(v)) } : {}),
+      },
+      localization: axis ? { timeFormatter: (v: Time) => axis + ' ' + String(Number(v)) } : {},
     })
     for (const s of sets) {
       const series = chart.addSeries(LineSeries, {
@@ -107,6 +114,6 @@ export function Lines({
     }
     chart.timeScale().fitContent()
     return () => chart.remove()
-  }, [sets])
+  }, [sets, axis])
   return <div style={{ height: 225, position: 'relative' }} ref={ref} />
 }

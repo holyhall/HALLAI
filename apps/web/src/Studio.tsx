@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Play, SlidersHorizontal } from 'lucide-react'
 import { Panel, Field, Badge, Empty, Exports, Jobs } from './Shared'
-import { Lines } from './Chart'
+import { TrialCurves } from './TrialCurves'
 import { ModelActions } from './Operations'
 import { Compare } from './Compare'
 import {
@@ -280,25 +280,7 @@ export function Monitor({
             <code>{j.id}</code>
             {j.error && <p role="alert">{j.error}</p>}
             {err && <p role="alert">{err}</p>}
-            {epochs.length > 0 && (
-              <>
-                <div className="legend">
-                  <i />
-                  Train loss <i />
-                  Validation loss
-                </div>
-                <Lines
-                  sets={['train_loss', 'validation_loss'].map((k, i) => ({
-                    name: i ? 'Val' : 'Train',
-                    color: i ? '#68cbaa' : '#a79af5',
-                    points: epochs.map((l) => ({
-                      time: Math.round(l.created * 1000) / 1000,
-                      value: Number(l.body[k]),
-                    })),
-                  }))}
-                />
-              </>
-            )}
+            {epochs.length > 0 && <TrialCurves key={j.id} logs={epochs} />}
             <div className="actionrow">
               {(j.state === 'running' || j.state === 'queued') && (
                 <button onClick={() => task('/jobs/' + j.id + '/pause', {})}>Пауза</button>

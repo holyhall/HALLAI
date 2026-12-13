@@ -1,3 +1,4 @@
+import { ActiveResearch } from './AdaptiveView'
 import { useCallback, useEffect, useState } from 'react'
 import {
   Activity,
@@ -253,7 +254,10 @@ function App() {
               </span>
               <div>
                 <b>{m.symbol.replace(/USDT$/, ' / USDT')}</b>
-                <small>{source(m.source)} · UTC</small>
+                <small>
+                  {source(m.source)}
+                  {m.source === 'binance' ? ' · Spot' : ''} · {date(m.start, true)} UTC
+                </small>
               </div>
             </div>
             <div className="tabs timeframes">
@@ -438,7 +442,7 @@ function App() {
           {(page === 'Обзор' || page === 'Рыночный терминал' || page === 'Историческая память') && (
             <div className="scope">
               <FolderOpen size={15} />
-              <label htmlFor="activeData">Активный снимок</label>
+              <label htmlFor="activeData">Выбранный исторический снимок</label>
               <select id="activeData" value={m?.id || ''} onChange={(e) => select(e.target.value)}>
                 {!sets.length && <option>Нет данных</option>}
                 {sets.map((d) => (
@@ -455,7 +459,7 @@ function App() {
                 {[
                   [
                     Database,
-                    'Снимки данных',
+                    'Снимки в каталоге',
                     sets.length,
                     num(
                       sets.reduce((n, d) => n + d.rows, 0),
@@ -476,7 +480,7 @@ function App() {
                   ],
                   [
                     Timer,
-                    'Ошибка модели',
+                    'MAE модели выбранного снимка',
                     num(benchmark?.mae_bps, 3),
                     'MAE · ' + (model?.config.horizons[0] || '—') + ' с · б.п.',
                   ],
@@ -497,11 +501,15 @@ function App() {
               <div className="overviewgrid">
                 {chart}
                 <div className="stack">
-                  <Panel title="Текущая модель" extra={<Network size={16} />}>
+                  <ActiveResearch model={model?.id} />
+                  <Panel
+                    title="Модель выбранного исторического снимка"
+                    extra={<Network size={16} />}
+                  >
                     <div className="inside">
                       {model ? (
                         <>
-                          <Badge tone="purple">Кандидат</Badge>
+                          <Badge tone="purple">Development</Badge>
                           <h3>{model.config.model}</h3>
                           <div className="modelid">{model.id}</div>
                           <dl className="compactdl">

@@ -157,7 +157,15 @@ export function ModelActions({ run, task }: { run: TrainCard; task: Task }) {
         <div className="fields">
           <Field label="Статус исследования">
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              {['candidate', 'validated', 'archived'].map((v) => (
+              {[
+                'experimental',
+                'candidate',
+                'rejected',
+                'baseline',
+                'frozen',
+                'validated',
+                'archived',
+              ].map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </select>

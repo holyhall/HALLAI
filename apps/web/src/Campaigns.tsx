@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import { api, num, state as stateName } from './types'
 import { Badge, Empty, Field, Panel } from './Shared'
+import { AdaptiveView, adaptiveDetail } from './AdaptiveView'
+import { CampaignCurves } from './TrialCurves'
 import './campaigns.css'
 
 const stages = [
@@ -147,7 +149,7 @@ export function Campaigns() {
     [detail, setDetail] = useState<Detail>(),
     [selected, select] = useState(() => new URLSearchParams(location.search).get('campaign') || '')
   const [wizard, setWizard] = useState(false),
-    [profile, setProfile] = useState('Night'),
+    [profile, setProfile] = useState('Night Adaptive'),
     [symbol, setSymbol] = useState('BTCUSDT'),
     [start, setStart] = useState('2022-01-01'),
     [end, setEnd] = useState('')
@@ -192,6 +194,7 @@ export function Campaigns() {
       const r = await api<{ id?: string }>(url, body)
       if (launch && r.id) {
         select(r.id)
+        history.replaceState(null, '', '?campaign=' + r.id)
         setWizard(false)
       }
       refresh((v) => v + 1)
@@ -209,16 +212,16 @@ export function Campaigns() {
     send(
       '/campaigns',
       {
-        symbol,
+        symbol: profile.includes('Adaptive') ? 'BTCUSDT' : symbol,
         profile,
-        start,
-        end: end || null,
+        start: profile.includes('Adaptive') ? '2022-01-01' : start,
+        end: profile.includes('Adaptive') ? '2026-12-12' : end || null,
         models: families,
         compute_seconds: Math.round(hours * 3600),
         fee_bps: fee,
         spread_bps: spread,
         delay_s: delay,
-        large,
+        large: !profile.includes('Adaptive') && large,
       },
       true,
     )
@@ -238,6 +241,7 @@ export function Campaigns() {
           value={d?.id || ''}
           onChange={(e) => {
             select(e.target.value)
+            history.replaceState(null, '', '?campaign=' + e.target.value)
             setChoice('')
             setConfirm(false)
           }}
@@ -249,7 +253,15 @@ export function Campaigns() {
             </option>
           ))}
         </select>
-        <button className="primary" onClick={() => setWizard((v) => !v)}>
+        <button
+          className="primary"
+          disabled={busy}
+          onClick={() => send('/campaigns', { profile: 'Night Adaptive' }, true)}
+        >
+          <Play size={16} />
+          Night Adaptive — 6 часов
+        </button>
+        <button onClick={() => setWizard((v) => !v)}>
           <Plus size={16} />
           Новая кампания
         </button>
@@ -272,13 +284,27 @@ export function Campaigns() {
                     setEnd('')
                   }}
                 >
-                  {['Smoke', 'Night', 'Autonomous 24h', 'Custom'].map((p) => (
+                  {[
+                    'Night Adaptive',
+                    'Adaptive Smoke',
+                    'Adaptive 12h',
+                    'Adaptive 24h',
+                    'Adaptive Custom',
+                    'Smoke',
+                    'Night',
+                    'Autonomous 24h',
+                    'Custom',
+                  ].map((p) => (
                     <option key={p}>{p}</option>
                   ))}
                 </select>
               </Field>
               <Field label="Контракт USD-M">
-                <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
+                <select
+                  disabled={profile.includes('Adaptive')}
+                  value={profile.includes('Adaptive') ? 'BTCUSDT' : symbol}
+                  onChange={(e) => setSymbol(e.target.value)}
+                >
                   <option>BTCUSDT</option>
                   <option>ETHUSDT</option>
                 </select>
@@ -287,14 +313,20 @@ export function Campaigns() {
                 <input
                   type="date"
                   required
-                  value={start}
+                  disabled={profile.includes('Adaptive')}
+                  value={profile.includes('Adaptive') ? '2022-01-01' : start}
                   onChange={(e) => setStart(e.target.value)}
                 />
               </Field>
               <Field label="Конец UTC · пусто для авто">
-                <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
+                <input
+                  type="date"
+                  disabled={profile.includes('Adaptive')}
+                  value={profile.includes('Adaptive') ? '2026-12-12' : end}
+                  onChange={(e) => setEnd(e.target.value)}
+                />
               </Field>
-              {profile === 'Custom' && (
+              {profile.endsWith('Custom') && (
                 <Field label="Бюджет, часы">
                   <input
                     required
@@ -353,16 +385,19 @@ export function Campaigns() {
               <label>
                 <input
                   type="checkbox"
-                  checked={large}
+                  disabled={profile.includes('Adaptive')}
+                  checked={!profile.includes('Adaptive') && large}
                   onChange={(e) => setLarge(e.target.checked)}
                 />
                 5M / 10M при остатке бюджета
               </label>
             </div>
             <p>
-              Горизонт 300 с · Night 6 ч · Autonomous 24h · Smoke 10 мин. К вычислительному бюджету
-              добавлено 6 ч общего времени. Свободно {fmt(list?.disk_free_gib, 1)} ГиБ, квота{' '}
-              {list?.budget.storage_gib} ГиБ, резерв {list?.budget.reserve_gib} ГиБ.
+              {profile.includes('Adaptive')
+                ? 'Горизонт 300 с · wall time от постановки в очередь. Smoke 30 мин. Новый запуск начинает отдельное исследование. Лимиты GPU, RAM и диска задаются в разделе ресурсов.'
+                : 'Горизонт 300 с · Night 6 ч · Autonomous 24h · Smoke 10 мин. К вычислительному бюджету добавлено 6 ч общего времени.'}{' '}
+              Свободно {fmt(list?.disk_free_gib, 1)} ГиБ, квота {list?.budget.storage_gib} ГиБ,
+              резерв {list?.budget.reserve_gib} ГиБ.
             </p>
             <button className="primary" disabled={busy || !families.length}>
               <Play size={15} />
@@ -416,7 +451,7 @@ export function Campaigns() {
               onClick={() => send('/jobs/' + d.id + '/cancel')}
             >
               <Square size={14} />
-              Остановить
+              Остановить после checkpoint
             </button>
             <button
               disabled={busy || !['running', 'queued', 'pausing'].includes(d.state)}
@@ -425,13 +460,18 @@ export function Campaigns() {
               <TriangleAlert size={14} />
               Аварийный стоп
             </button>
-            {paused && (
+            {(paused ||
+              (adaptiveDetail(d) &&
+                d.state === 'completed' &&
+                ['budget_exhausted', 'deadline'].includes(d.stop_reason || ''))) && (
               <button disabled={busy} onClick={() => send(base + '/extend', { seconds: 21600 })}>
                 Продлить на 6 ч
               </button>
             )}
           </div>
           {(d.error || d.clock.reason) && <div className="notice">{d.error || d.clock.reason}</div>}
+          {adaptiveDetail(d) && <AdaptiveView d={d} />}
+          <CampaignCurves key={d.id} job={d.id} active={d.active} />
           <Panel title="Ход исследования" extra={<Activity size={17} />}>
             <div className="inside">
               <div className="campaign-stages">
@@ -610,7 +650,7 @@ export function Campaigns() {
               )}
             </div>
           </Panel>
-          {!!d.ranking?.length && (
+          {!adaptiveDetail(d) && !!d.ranking?.length && (
             <Panel title="Сравнение на внешних фолдах">
               <div className="tablewrap">
                 <table>
@@ -638,6 +678,14 @@ export function Campaigns() {
           )}
           <Panel title="Отчёты и финальная оценка" extra={<Flag size={16} />}>
             <div className="inside">
+              <div className="campaign-report">
+                <b>Аудит предыдущей Night</b>
+                {['md', 'json', 'csv'].map((f) => (
+                  <a key={f} href={'/api/campaigns/5d0e57ad0a044426/analysis/' + f}>
+                    {f.toUpperCase()}
+                  </a>
+                ))}
+              </div>
               {d.reports.map((s) => (
                 <div className="campaign-report" key={s}>
                   <b>{labels[stages.indexOf(s)]}</b>
@@ -658,7 +706,7 @@ export function Campaigns() {
                   ))}
                 </details>
               )}
-              {!!d.ranking?.length && !d.frozen && (
+              {!adaptiveDetail(d) && !!d.ranking?.length && !d.frozen && (
                 <div className="campaign-tools">
                   <select
                     aria-label="Кандидат для заморозки"
