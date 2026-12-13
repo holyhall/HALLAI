@@ -46,6 +46,8 @@ async def serve(port):
     from .doctor import doctor
 
     with FileLock(store.STATE / "server.lock", timeout=0):
+        from .runtime_log import redirect
+        redirect(store.STATE/"station.log")
         (store.STATE / "server.stop").unlink(missing_ok=True)
         store.save(
             store.STATE / "server.json",

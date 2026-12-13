@@ -31,9 +31,9 @@ async def lifespan(app):
     store.init()
     proc = None
     (store.STATE / "worker.stop").unlink(missing_ok=True)
-    if os.environ.get("HALL_NO_WORKER") != "1":
+    def spawn():
         with (store.STATE / "worker.log").open("a", encoding="utf-8") as log:
-            proc = subprocess.Popen(
+            return subprocess.Popen(
                 [sys.executable, "-m", "hall.worker"],
                 env={**os.environ, "HALL_PARENT": str(os.getpid()), "PYTHONUTF8": "1"},
                 stdout=log,
@@ -41,9 +41,28 @@ async def lifespan(app):
                 cwd=Path(__file__).resolve().parents[1],
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
+    watch = None
+    if os.environ.get("HALL_NO_WORKER") != "1":
+        proc=spawn()
+        async def supervise_worker():
+            nonlocal proc
+            restarts=[]
+            while True:
+                await asyncio.sleep(2)
+                if proc.poll() is not None:
+                    restarts=[t for t in restarts if time.monotonic()-t<300]
+                    if len(restarts)>=3:
+                        store.save(store.STATE/"worker-failure.json",dict(at=time.time(),reason="3 перезапуска за 5 минут"))
+                        return
+                    restarts.append(time.monotonic())
+                    proc=spawn()
+        watch=asyncio.create_task(supervise_worker())
     try:
         yield
     finally:
+        if watch:
+            watch.cancel()
+            await asyncio.gather(watch,return_exceptions=True)
         if proc and proc.poll() is None:
             (store.STATE / "worker.stop").touch()
             try:
@@ -60,6 +79,8 @@ app = FastAPI(
     docs_url=None,
     redoc_url=None,
 )
+from .campaign_api import router as campaign_router
+app.include_router(campaign_router)
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
 )

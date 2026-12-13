@@ -52,7 +52,7 @@ def duplicate(job):
         ).fetchone()
     if not r:
         raise KeyError("Задача не найдена")
-    if r["kind"] == "holdout":
+    if r['kind'] in ('holdout','campaign-holdout'):
         raise ValueError("Открытие holdout требует отдельного подтверждения")
     return {
         "id": store.submit(r["kind"], json.loads(r["config"]), r["priority"]),
@@ -62,6 +62,15 @@ def duplicate(job):
 
 def recover():
     with store.db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        campaigns=c.execute("SELECT id,state FROM jobs WHERE kind='campaign' AND state IN ('running','interrupted','pausing')").fetchall()
+        for row in campaigns:
+            key='recoveries-'+row['id']
+            previous=c.execute('SELECT value FROM meta WHERE key=?',(key,)).fetchone()
+            count=int(previous[0]) + 1 if previous else 1
+            state='paused' if row['state']=='pausing' else ('queued' if count<=3 else 'failed')
+            c.execute('INSERT OR REPLACE INTO meta VALUES(?,?)',(key,str(count)))
+            c.execute('UPDATE jobs SET state=?,updated=?,error=? WHERE id=?',(state,time.time(),'Превышен лимит восстановления worker' if state=='failed' else None,row['id']))
         c.execute(
             "UPDATE jobs SET state=CASE state WHEN 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, updated=? WHERE state IN ('running','pausing','cancelling')",
             (time.time(),),
@@ -83,6 +92,12 @@ def claim():
 
 
 def dispatch(kind, job, cfg, log, boundary):
+    if kind == 'campaign':
+        from .campaign_worker import supervise
+        return supervise(job,cfg,log,boundary)
+    if kind == 'campaign-holdout':
+        from .campaign_final import reveal
+        return reveal(cfg['campaign'],boundary)
     if kind == "doctor":
         from .doctor import consistency
 
@@ -129,10 +144,11 @@ def run_one(row):
         store.emit(job, kind, body)
 
     budget = resources.budget()
-    checked = 0.0
+    checked = disk_checked = 0.0
+    disk_size = 0
 
     def boundary():
-        nonlocal checked
+        nonlocal checked, disk_checked, disk_size
         with store.db() as c:
             state = c.execute("SELECT state FROM jobs WHERE id=?", (job,)).fetchone()[0]
         if state in ("pausing", "cancelling"):
@@ -142,16 +158,19 @@ def run_one(row):
         if time.monotonic() - checked < 3:
             return
         checked = time.monotonic()
+        if checked-disk_checked >= 60:
+            disk_size=resources.footprint()
+            disk_checked=checked
         if (
             shutil.disk_usage(store.ROOT).free / 2**30 < budget.reserve_gib
-            or resources.footprint() / 2**30 > budget.storage_gib
+            or disk_size / 2**30 > budget.storage_gib
         ):
             raise OSError("Достигнут заданный дисковый бюджет")
         limit_reason = None
         if psutil.Process().memory_info().rss / 2**30 > budget.worker_ram_gib:
             limit_reason = "RAM worker"
         snap = store.STATE / "telemetry.json"
-        if row["kind"] == "train" and snap.exists():
+        if row['kind'] in ('train','campaign','campaign-holdout') and snap.exists():
             temp = store.read(snap).get("gpu_temp_c")
             if temp is not None and temp >= budget.gpu_temp_c:
                 limit_reason = "Температура GPU"
@@ -226,4 +245,7 @@ def main():
 
 
 if __name__ == "__main__":
+    from .runtime_log import redirect
+    store.init()
+    redirect(store.STATE/"queue.log")
     main()

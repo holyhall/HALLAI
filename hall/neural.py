@@ -33,14 +33,14 @@ class Residual(nn.Module):
 
 
 class Network(nn.Module):
-    def __init__(self, c):
+    def __init__(self, c, input_features=None):
         super().__init__()
         self.kind = c.model
         self.count = len(c.horizons)
         from .cross import COLUMNS
 
         self.embed = nn.Linear(
-            len(FEATURES) + (len(COLUMNS) if c.companion else 0), c.width
+            input_features or len(FEATURES) + (len(COLUMNS) if c.companion else 0), c.width
         )
         if c.model == "HALL-TCN":
             self.core = nn.Sequential(*(Residual(c.width, 2**i) for i in range(4)))
@@ -142,7 +142,7 @@ def train_net(c, s, dest, log, boundary):
         torch.cuda.set_per_process_memory_fraction(limits.vram_fraction)
         torch.backends.cudnn.benchmark = False
         torch.backends.cudnn.deterministic = True
-    model = Network(c).to(device)
+    model = Network(c, s.x.shape[1]).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=c.lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=c.epochs)
     scaler = torch.amp.GradScaler("cuda", enabled=not cpu)
@@ -158,14 +158,16 @@ def train_net(c, s, dest, log, boundary):
         + (dest / "preprocess.json").read_bytes()
     ).hexdigest()
     path = dest / "checkpoint.pt"
-    epoch = step = stale = 0
+    epoch = step = stale = cursor = 0
+    partial_loss = 0.0
     elapsed = 0.0
     best = float("inf")
     batch = c.batch
 
     def snapshot():
         return dict(
-            version=1,
+            version=2,
+            cursor=cursor, partial_loss=partial_loss, config=c.model_dump(),
             key=key,
             model=model.state_dict(),
             optimizer=opt.state_dict(),
@@ -199,7 +201,8 @@ def train_net(c, s, dest, log, boundary):
         epoch, step, stale, best, elapsed, batch = (
             state[k] for k in ("epoch", "step", "stale", "best", "elapsed", "batch")
         )
-        log("resume", {"epoch": epoch, "step": step})
+        cursor, partial_loss = state.get('cursor',0), state.get('partial_loss',0.)
+        log("resume", {"epoch": epoch, "step": step, "cursor":cursor})
     else:
         checkpoint(path, snapshot())
     train = Windows(s.x, s.splits["train"], c.window, s.y)
@@ -209,9 +212,12 @@ def train_net(c, s, dest, log, boundary):
         boundary()
         ts = time.monotonic()
         model.train()
-        train_sum = 0.0
+        train_sum = partial_loss
+        last_save = ts
+        last_check = ts
         try:
-            for x, y in DataLoader(train, batch_size=batch):
+            remaining = Windows(s.x,s.splits['train'][cursor:],c.window,s.y)
+            for x, y in DataLoader(remaining, batch_size=batch, generator=torch.Generator()):
                 opt.zero_grad(set_to_none=True)
                 with torch.autocast(device.type, enabled=not cpu):
                     loss = objective(model(x.to(device)), y.to(device))
@@ -226,6 +232,20 @@ def train_net(c, s, dest, log, boundary):
                 scaler.update()
                 train_sum += loss.item() * len(x)
                 step += 1
+                cursor += len(x)
+                partial_loss = train_sum
+                now = time.monotonic()
+                if now-last_check >= 2:
+                    try:
+                        boundary()
+                    except Exception:
+                        checkpoint(path,snapshot())
+                        raise
+                    last_check=now
+                if now-last_save >= 30:
+                    checkpoint(path,snapshot())
+                    last_save=now
+                    log('checkpoint',dict(epoch=epoch,step=step,cursor=cursor,batch=batch))
                 if time.monotonic() - ts + elapsed > c.max_seconds:
                     raise TimeoutError(
                         "Исчерпан бюджет времени внутри эпохи; доступен предыдущий checkpoint"
@@ -249,7 +269,8 @@ def train_net(c, s, dest, log, boundary):
                 raise
             opt.zero_grad(set_to_none=True)
             torch.cuda.empty_cache()
-            step = restore()["step"]
+            state = restore()
+            step, cursor, partial_loss = state['step'],state.get('cursor',0),state.get('partial_loss',0.)
             retries += 1
             batch = max(4, batch // 2)
             log("oom", {"batch": batch, "retry": retries})
@@ -259,6 +280,7 @@ def train_net(c, s, dest, log, boundary):
         lr = opt.param_groups[0]["lr"]
         sched.step()
         epoch += 1
+        cursor, partial_loss = 0, 0.0
         if valid < best:
             best, stale = valid, 0
             checkpoint(dest / "weights.pt", model.state_dict())

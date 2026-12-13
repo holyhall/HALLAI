@@ -34,7 +34,7 @@ def set_budget(b):
 def footprint():
     return sum(
         p.stat().st_size
-        for root in (store.DATA, store.RUNS, store.STATE / "uploads")
+        for root in (store.DATA, store.RUNS, store.STATE / "uploads", store.STATE / "campaigns")
         if root.exists()
         for p in root.rglob("*")
         if p.is_file() and not p.name.endswith(".tmp")

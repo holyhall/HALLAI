@@ -25,7 +25,8 @@ def render(v):
 
 
 class Ledger:
-    def __init__(self, c, step):
+    def __init__(self, c, step, settlement=None):
+        self.settlement = settlement
         self.c = c
         self.step = step
         self.balance = money(dec(c.balance))
@@ -117,6 +118,8 @@ class Ledger:
                 * dec(t - p["fill"])
                 / 86400
             )
+            if self.settlement is not None:
+                funding = self.settlement(p,t)
             expense = self.expense(p["quantity"] * exit_price)
             borrow = (
                 p["notional"]
