@@ -1,0 +1,297 @@
+{
+  "at": 1797168615.5076027,
+  "id": "5d0e57ad0a044426",
+  "code": "11114a5ace0405aec1e4ee8e0a34de5cdfe7964f",
+  "state": "running",
+  "stage": "screening",
+  "active": "HALL-TCN-64-0.001000_f0_s42",
+  "snapshot": "16ee01caa6e05f67ad8cd44f",
+  "quality": {
+    "rows": 2602080,
+    "first": 1640995200,
+    "last": 1797119940,
+    "missing_minutes": 0,
+    "unpublished_tail_minutes": 0,
+    "attribution": "Binance Vision · CC BY-NC-SA 4.0",
+    "archives": 2079
+  },
+  "holdout_start": 1773701280,
+  "holdout_accessed": false,
+  "server": 9936,
+  "worker": 3748,
+  "supervised_process": 16684,
+  "children": [
+    16780
+  ],
+  "events_before_and_after_browser_close": [
+    255,
+    256
+  ],
+  "latest_epoch": {
+    "epoch": 5,
+    "epochs": 8,
+    "step": 1920,
+    "train_loss": 1.6443605224291484,
+    "validation_loss": 1.033144749701023,
+    "lr": 0.0005000000000000001,
+    "gradient_norm": 0.6245887279510498,
+    "samples_s": 4402.9656273881665,
+    "seconds": 11.163384899999073,
+    "eta_seconds": 33.49015469999722,
+    "batch": 128,
+    "checkpoint": 1797168615.1930494,
+    "per_horizon": {
+      "300": {
+        "mae_bps": 6.261785984039307,
+        "accuracy": 0.46533203125,
+        "brier": 0.6049073934555054
+      }
+    },
+    "vram_mib": 61.03271484375
+  },
+  "completed_trials": 16,
+  "checkpoint": {
+    "task": "HALL-TCN-64-0.001000_f0_s42",
+    "epoch": 5,
+    "step": 1920,
+    "bytes": 1278379,
+    "cuda_rng": true
+  },
+  "clock": {
+    "started": 1797168472.1608093,
+    "compute": 110.47769789999802,
+    "download": 30.861605500002042,
+    "limit": 21600,
+    "wall_limit": 43200,
+    "retries": 0,
+    "pid": 16684,
+    "reason": null
+  },
+  "eta_training_seconds": [
+    200.28433919884264,
+    1602.2747135907412
+  ],
+  "benchmark": {
+    "probes": [
+      {
+        "device": "cpu",
+        "model": "HALL-TCN",
+        "width": 64,
+        "batch": 16,
+        "samples_s": 526.2941490880854,
+        "epoch_s": 93.39264000020921,
+        "vram_mib": 0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 64,
+        "batch": 32,
+        "samples_s": 1073.9092898761087,
+        "epoch_s": 45.76922880113125,
+        "vram_mib": 30.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 64,
+        "batch": 64,
+        "samples_s": 2480.08664804081,
+        "epoch_s": 19.818662399891764,
+        "vram_mib": 40.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 64,
+        "batch": 128,
+        "samples_s": 5067.385338068015,
+        "epoch_s": 9.699676799937151,
+        "vram_mib": 56.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 144,
+        "batch": 32,
+        "samples_s": 1463.8776746777355,
+        "epoch_s": 33.576576001010835,
+        "vram_mib": 48.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 144,
+        "batch": 64,
+        "samples_s": 2834.5738284679937,
+        "epoch_s": 17.34017280000262,
+        "vram_mib": 62.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 144,
+        "batch": 128,
+        "samples_s": 5176.119487424529,
+        "epoch_s": 9.495916800107807,
+        "vram_mib": 118.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 200,
+        "batch": 32,
+        "samples_s": 1335.549510805246,
+        "epoch_s": 36.802828799933195,
+        "vram_mib": 62.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 200,
+        "batch": 64,
+        "samples_s": 2713.7905080673313,
+        "epoch_s": 18.111936000175774,
+        "vram_mib": 90.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 200,
+        "batch": 128,
+        "samples_s": 5350.43242377784,
+        "epoch_s": 9.18654719972983,
+        "vram_mib": 148.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-GRU",
+        "width": 96,
+        "batch": 32,
+        "samples_s": 2534.909466167795,
+        "epoch_s": 19.390041599515826,
+        "vram_mib": 62.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-GRU",
+        "width": 96,
+        "batch": 64,
+        "samples_s": 5577.706603921344,
+        "epoch_s": 8.812223999993876,
+        "vram_mib": 52.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-GRU",
+        "width": 96,
+        "batch": 128,
+        "samples_s": 10913.144584578851,
+        "epoch_s": 4.503926399862394,
+        "vram_mib": 70.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-Transformer",
+        "width": 80,
+        "batch": 32,
+        "samples_s": 1331.7726622525888,
+        "epoch_s": 36.90719999978319,
+        "vram_mib": 36.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-Transformer",
+        "width": 80,
+        "batch": 64,
+        "samples_s": 2720.330860288563,
+        "epoch_s": 18.068390399683267,
+        "vram_mib": 46.0
+      },
+      {
+        "device": "cuda",
+        "model": "HALL-Transformer",
+        "width": 80,
+        "batch": 128,
+        "samples_s": 5426.33851440085,
+        "epoch_s": 9.058041600161232,
+        "vram_mib": 76.0
+      }
+    ],
+    "verified_checkpoints": {
+      "cpu": "benchmark-cpu.pt",
+      "cuda": "benchmark-cuda.pt"
+    },
+    "by_model": {
+      "HALL-TCN-64": {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 64,
+        "batch": 128,
+        "samples_s": 5067.385338068015,
+        "epoch_s": 9.699676799937151,
+        "vram_mib": 56.0
+      },
+      "HALL-TCN-144": {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 144,
+        "batch": 128,
+        "samples_s": 5176.119487424529,
+        "epoch_s": 9.495916800107807,
+        "vram_mib": 118.0
+      },
+      "HALL-TCN-200": {
+        "device": "cuda",
+        "model": "HALL-TCN",
+        "width": 200,
+        "batch": 128,
+        "samples_s": 5350.43242377784,
+        "epoch_s": 9.18654719972983,
+        "vram_mib": 148.0
+      },
+      "HALL-GRU-96": {
+        "device": "cuda",
+        "model": "HALL-GRU",
+        "width": 96,
+        "batch": 128,
+        "samples_s": 10913.144584578851,
+        "epoch_s": 4.503926399862394,
+        "vram_mib": 70.0
+      },
+      "HALL-Transformer-80": {
+        "device": "cuda",
+        "model": "HALL-Transformer",
+        "width": 80,
+        "batch": 128,
+        "samples_s": 5426.33851440085,
+        "epoch_s": 9.058041600161232,
+        "vram_mib": 76.0
+      }
+    },
+    "device": "cuda",
+    "batch": 128,
+    "epoch_s": 9.699676799937151,
+    "hardware": {
+      "at": 1797168525.188451,
+      "cpu": 9.9,
+      "ram_gib": 15.15677261352539,
+      "worker_gib": 2.4896278381347656,
+      "disk_free_gib": 47.37615203857422,
+      "gpu_pct": 46.0,
+      "gpu_temp_c": 56.0,
+      "vram_mib": 1961.0
+    },
+    "gpu": "NVIDIA GeForce RTX 3060"
+  },
+  "resources": {
+    "cpu_threads": 4,
+    "worker_ram_gib": 18.0,
+    "vram_fraction": 0.7,
+    "gpu_temp_c": 84,
+    "reserve_gib": 1.0,
+    "storage_gib": 20.0
+  },
+  "attribution": "Binance Vision · CC BY-NC-SA 4.0",
+  "terms": "https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md"
+}
