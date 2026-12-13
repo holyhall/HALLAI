@@ -1,0 +1,11 @@
+.venv/
+data/
+runs/
+.state/
+__pycache__/
+.pytest_cache/
+node_modules/
+apps/web/dist/
+*.pyc
+.playwright/
+
