@@ -1,0 +1,167 @@
+"""Deterministic single-position linear PAPER account in quote currency."""
+import csv
+from decimal import Decimal as D, ROUND_HALF_EVEN
+import io
+import time
+import numpy as np
+from . import store,data
+from .config import Scenario
+
+UNIT=D(".00000001")
+BP=D(10000)
+
+
+def dec(v): return D(str(v))
+def money(v): return v.quantize(UNIT,rounding=ROUND_HALF_EVEN)
+def render(v): return str(money(v))
+
+
+class Ledger:
+    def __init__(self,c,step):
+        self.c=c
+        self.step=step
+        self.balance=money(dec(c.balance))
+        self.peak=self.balance
+        self.dd=D(0)
+        self.pending=None
+        self.position=None
+        self.ledger=[]
+        self.decisions=[]
+        self.curve=[]
+        self.last=None
+        self.interrupted=False
+
+    def reject(self,t,reason):
+        self.decisions.append({"time":t,"reason":reason})
+
+    def spread_price(self,p,sign):
+        return p*(1+sign*dec(self.c.spread_bps)/(2*BP))
+
+    def expense(self,notional):
+        return abs(notional)*dec(self.c.fee_bps)/BP+dec(self.c.gas_quote)
+
+    def signal(self,t,pred):
+        if self.interrupted or self.pending or self.position: return
+        if abs(pred)<=self.c.threshold_bps:
+            self.reject(t,"Ниже порога")
+            return
+        if self.c.delay_s>=self.c.horizon:
+            self.reject(t,"Задержка достигает горизонта")
+            return
+        self.pending=dict(origin=t,due=t+self.c.delay_s,end=t+self.c.horizon,sign=1 if pred>0 else -1,
+                          prediction=float(pred))
+
+    def mark(self,t,value):
+        self.peak=max(value,self.peak)
+        self.dd=max(self.dd,(self.peak-value)/self.peak)
+        self.curve.append({"time":t,"value":float(money(value))})
+
+    def quote(self,t,price,hi,lo):
+        if self.interrupted: return
+        price,hi,lo=map(dec,(price,hi,lo))
+        if self.last is not None and t-self.last!=self.step:
+            if self.pending: self.reject(t,"Разрыв до исполнения")
+            self.pending=None
+            if self.position:
+                self.interrupted=True
+                self.reject(t,"Разрыв при открытой позиции · исход неизвестен")
+                return
+        self.last=t
+        if self.position:
+            p=self.position
+            sign=p["sign"]
+            exit_price=self.spread_price(price,-sign)
+            # Worst intrabar loss crossing collateral is an illustrative stress bound.
+            adverse=self.spread_price(lo if sign==1 else hi,-sign)
+            ambiguous=sign*p["quantity"]*(adverse-p["entry"])<=-dec(self.c.collateral)
+            if ambiguous: exit_price=adverse
+            gross=sign*p["quantity"]*(exit_price-p["entry"])
+            funding=p["notional"]*sign*dec(self.c.funding_bps_day)/BP*dec(t-p["fill"])/86400
+            expense=self.expense(p["quantity"]*exit_price)
+            value=self.balance+gross-funding-expense
+            if t>=p["end"] or ambiguous:
+                self.balance=money(value)
+                self.ledger.append(dict(origin=p["origin"],fill=p["fill"],close=t,side="LONG" if sign==1 else "SHORT",
+                    entry=str(p["entry"]),exit=str(exit_price),quantity=str(p["quantity"]),prediction=p["prediction"],
+                    notional=render(p["notional"]),gross=render(gross),fees=render(p["open_cost"]+expense),
+                    funding=render(funding),net=render(self.balance-p["before"]),balance=render(self.balance),
+                    reason="Стресс-граница внутри свечи" if ambiguous else "Горизонт"))
+                self.position=None
+            self.mark(t,value)
+            return
+        if self.pending and t>=self.pending["due"]:
+            p=self.pending
+            self.pending=None
+            notional=dec(self.c.collateral)*dec(self.c.leverage)
+            opening=self.expense(notional)
+            if t>=p["end"]: self.reject(t,"Поздняя котировка")
+            elif self.balance<dec(self.c.collateral)+opening: self.reject(t,"Недостаточно виртуального остатка")
+            else:
+                entry=self.spread_price(price,p["sign"])
+                self.position=dict(p,fill=t,entry=entry,quantity=notional/entry,open_cost=opening,
+                                   before=self.balance,notional=notional)
+                self.balance-=opening
+        self.mark(t,self.balance)
+
+    def result(self):
+        net=np.array([float(x["net"]) for x in self.ledger])
+        losses=-net[net<0].sum()
+        return dict(closed=len(net),closed_pnl=render(sum((dec(x["net"]) for x in self.ledger),D(0))),
+                    balance=render(self.balance),closed_fees=render(sum((dec(x["fees"]) for x in self.ledger),D(0))),
+                    max_drawdown=float(self.dd),rejects=len(self.decisions),open_position=self.position is not None,
+                    interrupted=self.interrupted,profit_factor=float(net[net>0].sum()/losses) if losses>0 else None,
+                    tail_5pct=float(np.quantile(net,.05)) if len(net) else None,
+                    no_position_pnl="0.00000000")
+
+
+def export_result(dest,engine,c,kind,job,card):
+    with io.StringIO(newline="") as out:
+        cols=list(engine.ledger[0]) if engine.ledger else ["origin","fill","close","side","gross","fees","funding","net","balance"]
+        w=csv.DictWriter(out,fieldnames=cols)
+        w.writeheader()
+        w.writerows(engine.ledger)
+        store.atomic(dest/"ledger.csv",out.getvalue().encode("utf-8-sig"))
+    report=dict(id=job,kind=kind,created=time.time(),config=c.model_dump(),dataset=card["dataset"],
+                metrics=engine.result(),assumptions="Сценарные расходы в валюте котировки. Модель линейного контракта; reference close, половина спреда с каждой стороны. Исторический oracle и maintenance Storm неизвестны.",
+                mode="PAPER",ledger=engine.ledger,decisions=engine.decisions,equity=engine.curve)
+    store.save(dest/"report.json",report)
+    return report["metrics"]
+
+
+def replay(job,cfg,log,boundary,kind):
+    c=Scenario.model_validate({k:v for k,v in cfg.items() if k not in ("speed","live_seconds")})
+    run=store.RUNS/store.safe_id(c.run)
+    card=store.read(run/"report.json")
+    if card.get("kind")!="train" or c.horizon not in card["config"]["horizons"]: raise ValueError("Горизонт отсутствует в модели")
+    if cfg.get("live_seconds"):
+        from .live import live_paper
+        return live_paper(job,c,card,cfg["live_seconds"],log,boundary)
+    m=card["dataset"]
+    b=data.bars(m["id"])
+    by_index={v["index"]:v["prediction"] for v in store.read(run/"forecast.json") if v["horizon"]==c.horizon}
+    engine=Ledger(c,m["step"])
+    start=min(by_index)
+    stop=max(by_index)+c.horizon//m["step"]+1
+    dest=store.RUNS/job
+    dest.mkdir(parents=True,exist_ok=True)
+    cursor_file=dest/"cursor.json"
+    previous=store.read(cursor_file)["i"] if cursor_file.exists() else start-1
+    for i in range(start,stop):
+        t=b["available_at"][i]
+        engine.quote(t,b["close"][i],b["high"][i],b["low"][i])
+        if i in by_index: engine.signal(t,by_index[i])
+        if engine.interrupted: break
+        if i<=previous: continue
+        if (i-start)%32==0 or kind=="paper":
+            store.save(cursor_file,{"i":i,"t":t,"closed":len(engine.ledger),"balance":render(engine.balance)})
+            log("replay",{"at":t,"progress":(i-start+1)/(stop-start),"closed":len(engine.ledger),"balance":render(engine.balance)})
+            boundary()
+        if kind=="paper" and i<stop-1:
+            until=time.monotonic()+m["step"]/cfg.get("speed",600)
+            while time.monotonic()<until:
+                boundary()
+                time.sleep(min(.2,max(0,until-time.monotonic())))
+    result=export_result(dest,engine,c,kind,job,card)
+    if engine.interrupted: raise ValueError("Replay остановлен на разрыве при открытой позиции; сохранён отчёт")
+    return {"run":job,**result}
+
