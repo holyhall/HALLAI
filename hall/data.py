@@ -199,6 +199,13 @@ def datasets():
     )
 
 
+def original(raw_sha):
+    for m in datasets():
+        if m["raw_sha256"] == raw_sha:
+            return store.DATA / m["id"] / "raw.bin"
+    raise FileNotFoundError("Не найден исходный снимок")
+
+
 def bars(identifier):
     return pq.read_table(
         store.DATA / store.safe_id(identifier) / "bars.parquet"

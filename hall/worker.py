@@ -83,6 +83,10 @@ def claim():
 
 
 def dispatch(kind, job, cfg, log, boundary):
+    if kind == "doctor":
+        from .doctor import consistency
+
+        return consistency(boundary)
     if kind == "reproduce":
         from .live import reproduce
 

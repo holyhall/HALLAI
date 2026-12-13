@@ -223,11 +223,15 @@ def run_source(kind, job, cfg, log, boundary):
         m = collect(job, cfg, log, boundary)
     else:
         path = store.STATE / "uploads" / store.safe_id(cfg["blob"])
+        try:
+            content = path.read_bytes()
+        except FileNotFoundError:
+            content = data.original(cfg["blob"]).read_bytes()
         if cfg.get("layout") == "trades":
             from .builder import import_trades
 
             m = import_trades(
-                path.read_bytes(),
+                content,
                 cfg["symbol"],
                 cfg["step"],
                 cfg.get("mapping", {}),
@@ -236,7 +240,7 @@ def run_source(kind, job, cfg, log, boundary):
             )
         else:
             m = data.ingest(
-                path.read_bytes(),
+                content,
                 source="fixture-file" if cfg.get("synthetic") else "import",
                 symbol=cfg["symbol"],
                 step=cfg["step"],

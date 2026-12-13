@@ -114,6 +114,10 @@ def prepare(b, step, horizons, window, fold=0, extra=None):
     mean = train.mean(0)
     scale = train.std(0)
     scale[scale < 1e-6] = 1
+    manifest = {name: [int(l), int(r)] for name, l, r in zip(names, bounds, bounds[1:])}
+    if fold:
+        manifest["unused"] = [int(bounds[-2]), int(0.9 * n)]
+        manifest["holdout"] = [int(0.9 * n), n]
     return Sample(
         np.clip((x - mean) / scale, -12, 12),
         y,
@@ -121,7 +125,7 @@ def prepare(b, step, horizons, window, fold=0, extra=None):
         mean,
         scale,
         offsets,
-        {name: [int(l), int(r)] for name, l, r in zip(names, bounds, bounds[1:])},
+        manifest,
     )
 
 

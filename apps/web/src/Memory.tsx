@@ -42,15 +42,15 @@ function Patterns({ sets, cut }: { sets: number[][]; cut: number }) {
   )
 }
 export function Memory({ m }: { m?: Dataset }) {
-  const [cut, C] = useState(''),
-    [w, W] = useState(32),
-    [h, H] = useState(5),
-    [k, K] = useState(5),
-    [res, R] = useState<Matches>(),
-    [msg, M] = useState(''),
-    [file, F] = useState<File | null>(null),
-    [category, G] = useState('CPI'),
-    [study, S] = useState<{ n: number; mean: number[]; control: number[] }>()
+  const [cut, setCut] = useState(''),
+    [w, setWindowLength] = useState(32),
+    [h, setHorizon] = useState(5),
+    [k, setMatchCount] = useState(5),
+    [res, setResult] = useState<Matches>(),
+    [msg, setMessage] = useState(''),
+    [file, setFile] = useState<File | null>(null),
+    [category, setCategory] = useState('CPI'),
+    [study, setStudy] = useState<{ n: number; mean: number[]; control: number[] }>()
   return (
     <>
       <Panel title="Похожие исторические окна" extra={<Badge>{m?.symbol || '—'}</Badge>}>
@@ -60,7 +60,7 @@ export function Memory({ m }: { m?: Dataset }) {
             e.preventDefault()
             try {
               if (!m) return
-              R(
+              setResult(
                 await api<Matches>('/matches', {
                   dataset: m.id,
                   cutoff: cut ? Math.round(Date.parse(cut + 'Z') / 1000) : m.end,
@@ -69,20 +69,20 @@ export function Memory({ m }: { m?: Dataset }) {
                   k,
                 }),
               )
-              M('')
+              setMessage('')
             } catch (e) {
-              M(String(e))
+              setMessage(String(e))
             }
           }}
         >
           <div className="fields">
             <Field label="Cutoff UTC · по умолчанию конец снимка">
-              <input type="datetime-local" value={cut} onChange={(e) => C(e.target.value)} />
+              <input type="datetime-local" value={cut} onChange={(e) => setCut(e.target.value)} />
             </Field>
             {[
-              ['Контекст, свечи', w, W],
-              ['Горизонт, свечи', h, H],
-              ['Число аналогов', k, K],
+              ['Контекст, свечи', w, setWindowLength],
+              ['Горизонт, свечи', h, setHorizon],
+              ['Число аналогов', k, setMatchCount],
             ].map(([v, n, fn]) => (
               <Field key={String(v)} label={String(v)}>
                 <input
@@ -139,7 +139,7 @@ export function Memory({ m }: { m?: Dataset }) {
               <input
                 type="file"
                 accept=".json,.csv"
-                onChange={(e) => F(e.target.files?.[0] || null)}
+                onChange={(e) => setFile(e.target.files?.[0] || null)}
               />
             </Field>
             <button
@@ -150,9 +150,9 @@ export function Memory({ m }: { m?: Dataset }) {
                   const fd = new FormData()
                   fd.append('file', file)
                   const x = await api<{ added: number }>('/events/file', fd)
-                  M('Импортировано версий: ' + x.added)
+                  setMessage('Импортировано версий: ' + x.added)
                 } catch (e) {
-                  M(String(e))
+                  setMessage(String(e))
                 }
               }}
             >
@@ -161,20 +161,20 @@ export function Memory({ m }: { m?: Dataset }) {
           </div>
           <div className="formrow">
             <Field label="Категория">
-              <input value={category} onChange={(e) => G(e.target.value)} />
+              <input value={category} onChange={(e) => setCategory(e.target.value)} />
             </Field>
             <button
               disabled={!m}
               onClick={async () => {
                 try {
                   if (m)
-                    S(
+                    setStudy(
                       await api(
                         '/event-study/' + m.id + '?category=' + encodeURIComponent(category),
                       ),
                     )
                 } catch (e) {
-                  M(String(e))
+                  setMessage(String(e))
                 }
               }}
             >

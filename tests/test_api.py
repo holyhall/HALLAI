@@ -79,3 +79,36 @@ def test_no_trade_routes():
         for p in app.openapi()["paths"]
         for word in ("wallet", "order", "sign", "withdraw")
     )
+
+
+def test_cache_eviction_preserves_reimport(client):
+    c = client
+    f = {"file": ("synthetic.csv", data.synthetic())}
+    job = c.post(
+        "/api/datasets/import",
+        files=f,
+        data={"symbol": "TEST", "step": 60, "synthetic": "true"},
+    ).json()["id"]
+    worker.run_one(worker.claim())
+    item = c.get("/api/cache").json()[0]
+    assert (
+        c.post("/api/cache/" + item["id"], json={"confirm": False}).status_code == 422
+    )
+    assert c.post("/api/cache/" + item["id"], json={"confirm": True}).status_code == 200
+    assert c.get("/api/cache").json() == []
+    cloned = c.post("/api/jobs/" + job + "/duplicate", json={}).json()["id"]
+    worker.run_one(worker.claim())
+    assert c.get("/api/jobs?state=completed&limit=1").json()[0]["id"] == cloned
+    dataset = c.get("/api/datasets").json()[0]
+    assert dataset["source"] == "fixture-file"
+    coverage = c.get("/api/datasets/" + dataset["id"] + "/coverage").json()
+    assert sum(d["rows"] for d in coverage) == dataset["rows"]
+
+
+def test_scheduled_event_csv_without_actual(client):
+    content = b"event_id,category,first_seen_at,scheduled_at,published_at,actual,source_url\nx,fixture,2024-01-01T10:00Z,2024-01-01T12:00Z,,,https://example.org\n"
+    assert client.post(
+        "/api/events/file", files={"file": ("events.csv", content)}
+    ).json() == {"added": 1}
+    item = client.get("/api/events").json()[0]
+    assert item["actual"] is None and item["published_at"] is None

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, num, date, type Run, type Task, type TrainCard } from './types'
 import { Panel, Field, Exports } from './Shared'
 import { Lines } from './Chart'
+import { Sensitivity } from './Compare'
 type Limits = {
   cpu_threads: number
   worker_ram_gib: number
@@ -27,20 +28,20 @@ const labels: Record<keyof Limits, string> = {
   storage_gib: 'Квота данных и запусков, ГиБ',
 }
 export function Resources() {
-  const [limits, L] = useState<Limits>(),
-    [series, S] = useState<Point[]>([]),
-    [msg, M] = useState('')
+  const [limits, setLimits] = useState<Limits>(),
+    [series, setSeries] = useState<Point[]>([]),
+    [msg, setMessage] = useState('')
   useEffect(() => {
     let ok = true
     const fetchData = async () => {
       try {
         const x = await api<{ budget: Limits; series: Point[] }>('/resources')
         if (ok) {
-          L((old) => old || x.budget)
-          S(x.series)
+          setLimits((old) => old || x.budget)
+          setSeries(x.series)
         }
       } catch (e) {
-        if (ok) M(String(e))
+        if (ok) setMessage(String(e))
       }
     }
     fetchData()
@@ -96,9 +97,9 @@ export function Resources() {
               e.preventDefault()
               try {
                 await api('/resources', limits)
-                M('Настройки сохранены для следующих задач')
+                setMessage('Настройки сохранены для следующих задач')
               } catch (e) {
-                M(String(e))
+                setMessage(String(e))
               }
             }}
           >
@@ -109,7 +110,7 @@ export function Resources() {
                     type="number"
                     step="any"
                     value={limits[k]}
-                    onChange={(e) => L({ ...limits, [k]: +e.target.value })}
+                    onChange={(e) => setLimits({ ...limits, [k]: +e.target.value })}
                   />
                 </Field>
               ))}
@@ -124,30 +125,30 @@ export function Resources() {
 }
 type RegItem = { status: string; tags: string[]; notes: string }
 export function ModelActions({ run, task }: { run: TrainCard; task: Task }) {
-  const [status, S] = useState('candidate'),
-    [notes, N] = useState(''),
-    [tags, T] = useState(''),
-    [refs, R] = useState<{ run: string; at: number }[]>([]),
-    [msg, M] = useState(''),
-    [confirm, C] = useState('')
+  const [status, setStatus] = useState('candidate'),
+    [notes, setNotes] = useState(''),
+    [tags, setTags] = useState(''),
+    [refs, setRefs] = useState<{ run: string; at: number }[]>([]),
+    [msg, setMessage] = useState(''),
+    [confirm, setConfirm] = useState('')
   const load = async () => {
     const v = await api<Record<string, RegItem | { run: string; at: number }[]>>('/registry')
     const item = v['model:' + run.id] as RegItem | undefined
-    S(item?.status || 'candidate')
-    N(item?.notes || '')
-    T(item?.tags.join(', ') || '')
-    R((v['reference:' + run.config.dataset] as { run: string; at: number }[]) || [])
+    setStatus(item?.status || 'candidate')
+    setNotes(item?.notes || '')
+    setTags(item?.tags.join(', ') || '')
+    setRefs((v['reference:' + run.config.dataset] as { run: string; at: number }[]) || [])
   }
   useEffect(() => {
-    load().catch((e) => M(String(e)))
+    load().catch((e) => setMessage(String(e)))
   }, [run.id])
   const reference = async (id: string) => {
     try {
       await api('/reference/' + id, {})
       await load()
-      M('Референсная модель сохранена')
+      setMessage('Референсная модель сохранена')
     } catch (e) {
-      M(String(e))
+      setMessage(String(e))
     }
   }
   return (
@@ -155,17 +156,17 @@ export function ModelActions({ run, task }: { run: TrainCard; task: Task }) {
       <div className="form">
         <div className="fields">
           <Field label="Статус исследования">
-            <select value={status} onChange={(e) => S(e.target.value)}>
+            <select value={status} onChange={(e) => setStatus(e.target.value)}>
               {['candidate', 'validated', 'archived'].map((v) => (
                 <option key={v}>{v}</option>
               ))}
             </select>
           </Field>
           <Field label="Теги через запятую">
-            <input value={tags} onChange={(e) => T(e.target.value)} />
+            <input value={tags} onChange={(e) => setTags(e.target.value)} />
           </Field>
           <Field label="Заметка">
-            <input maxLength={2000} value={notes} onChange={(e) => N(e.target.value)} />
+            <input maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
         </div>
         <div className="actionrow">
@@ -180,9 +181,9 @@ export function ModelActions({ run, task }: { run: TrainCard; task: Task }) {
                     .filter(Boolean),
                   notes,
                 })
-                M('Карточка сохранена')
+                setMessage('Карточка сохранена')
               } catch (e) {
-                M(String(e))
+                setMessage(String(e))
               }
             }}
           >
@@ -202,7 +203,7 @@ export function ModelActions({ run, task }: { run: TrainCard; task: Task }) {
             понадобится новый период.
           </p>
           <Field label="Для открытия введите HOLDOUT">
-            <input value={confirm} onChange={(e) => C(e.target.value)} />
+            <input value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           </Field>
           <button
             disabled={confirm !== 'HOLDOUT'}
@@ -218,25 +219,25 @@ export function ModelActions({ run, task }: { run: TrainCard; task: Task }) {
 }
 export function TrialReport({ runs }: { runs: Run[] }) {
   const searches = runs.filter((r) => r.kind === 'search')
-  const [id, I] = useState(''),
-    [result, R] = useState<{
+  const [id, setSelectedId] = useState(''),
+    [result, setResult] = useState<{
       trials: { n: number; state: string; mae: number; params: { alpha: number } }[]
     }>(),
-    [msg, M] = useState('')
+    [msg, setMessage] = useState('')
   const selected = searches.find((r) => r.id === id) || searches[0]
   useEffect(() => {
     if (selected)
       api<{ trials: { n: number; state: string; mae: number; params: { alpha: number } }[] }>(
         '/runs/' + selected.id,
       )
-        .then(R)
-        .catch((e) => M(String(e)))
+        .then(setResult)
+        .catch((e) => setMessage(String(e)))
   }, [selected?.id])
   return selected ? (
     <Panel title="Результаты Optuna" extra={<Exports id={selected.id} csv={false} />}>
       <div className="inside">
         <Field label="Исследование">
-          <select value={selected.id} onChange={(e) => I(e.target.value)}>
+          <select value={selected.id} onChange={(e) => setSelectedId(e.target.value)}>
             {searches.map((r) => (
               <option value={r.id} key={r.id}>
                 {r.id} · {date(r.created)}
@@ -271,14 +272,14 @@ export function TrialReport({ runs }: { runs: Run[] }) {
 }
 export function Stress({ runs, task }: { runs: Run[]; task: Task }) {
   const models = runs.filter((r) => r.kind === 'train')
-  const [id, I] = useState(''),
-    [fees, F] = useState('2,4,8'),
-    [delays, D] = useState('1,60'),
-    [lev, L] = useState('1,2'),
-    [msg, M] = useState('')
+  const [id, setSelectedId] = useState(''),
+    [fees, setFees] = useState('2,4,8'),
+    [delays, setDelays] = useState('1,60'),
+    [lev, setLeverages] = useState('1,2'),
+    [msg, setMessage] = useState('')
   const chosen = models.find((v) => v.id === id) || models[0]
   const last = runs.find((r) => r.kind === 'stress')
-  const [cases, A] = useState<
+  const [cases, setCases] = useState<
     {
       fee_bps: number
       delay_s: number
@@ -291,8 +292,8 @@ export function Stress({ runs, task }: { runs: Run[]; task: Task }) {
   useEffect(() => {
     if (last)
       api<{ cases: typeof cases }>('/runs/' + last.id)
-        .then((v) => A(v.cases))
-        .catch((e) => M(String(e)))
+        .then((v) => setCases(v.cases))
+        .catch((e) => setMessage(String(e)))
   }, [last?.id])
   return (
     <Panel title="Сравнить сценарии на одной траектории">
@@ -311,7 +312,7 @@ export function Stress({ runs, task }: { runs: Run[]; task: Task }) {
       >
         <div className="fields">
           <Field label="Запуск модели">
-            <select value={chosen?.id || ''} onChange={(e) => I(e.target.value)}>
+            <select value={chosen?.id || ''} onChange={(e) => setSelectedId(e.target.value)}>
               {models.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.config.model} · {r.id}
@@ -320,9 +321,9 @@ export function Stress({ runs, task }: { runs: Run[]; task: Task }) {
             </select>
           </Field>
           {[
-            ['Комиссии, б.п.', fees, F],
-            ['Задержки, с', delays, D],
-            ['Плечи', lev, L],
+            ['Комиссии, б.п.', fees, setFees],
+            ['Задержки, с', delays, setDelays],
+            ['Плечи', lev, setLeverages],
           ].map(([k, v, fn]) => (
             <Field key={String(k)} label={String(k)}>
               <input
@@ -337,6 +338,7 @@ export function Stress({ runs, task }: { runs: Run[]; task: Task }) {
       {last && (
         <div className="inside">
           <Exports id={last.id} csv={false} />
+          <Sensitivity cases={cases} />
           <table>
             <thead>
               <tr>

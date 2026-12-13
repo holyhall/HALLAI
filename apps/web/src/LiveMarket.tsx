@@ -4,29 +4,29 @@ import { Candles, type Bar } from './Chart'
 import { Field, Panel, Badge, Empty } from './Shared'
 type Quote = { bars: Bar[]; received: number; lag: number; symbol: string; step: number }
 export function LiveMarket({ historical }: { historical: ReactNode }) {
-  const [live, L] = useState(false),
-    [symbol, S] = useState('BTCUSDT'),
-    [step, T] = useState(60),
-    [result, R] = useState<Quote>(),
-    [error, E] = useState(''),
-    [revision, Retry] = useState(0)
+  const [live, setLive] = useState(false),
+    [symbol, setSymbol] = useState('BTCUSDT'),
+    [step, setStep] = useState(60),
+    [result, setResult] = useState<Quote>(),
+    [error, setError] = useState(''),
+    [revision, setRevision] = useState(0)
   useEffect(() => {
     if (!live) return
     let active = true
     let timer: number | undefined
-    R(undefined)
-    E('')
+    setResult(undefined)
+    setError('')
     const tick = async () => {
       try {
         const x = await api<Quote>('/market/live?symbol=' + symbol + '&step=' + step)
         if (active) {
-          R(x)
+          setResult(x)
           timer = window.setTimeout(tick, step === 1 ? 1500 : 7000)
         }
       } catch (e) {
         if (active) {
-          R(undefined)
-          E(String(e))
+          setResult(undefined)
+          setError(String(e))
         }
       }
     }
@@ -39,10 +39,10 @@ export function LiveMarket({ historical }: { historical: ReactNode }) {
   return (
     <>
       <div className="actionrow">
-        <button onClick={() => L(false)} aria-pressed={!live}>
+        <button onClick={() => setLive(false)} aria-pressed={!live}>
           Исторический снимок
         </button>
-        <button onClick={() => L(true)} aria-pressed={live}>
+        <button onClick={() => setLive(true)} aria-pressed={live}>
           Live Binance
         </button>
       </div>
@@ -52,13 +52,13 @@ export function LiveMarket({ historical }: { historical: ReactNode }) {
         <Panel title="Публичные котировки" extra={<Badge>{error ? 'OFFLINE' : 'LIVE'}</Badge>}>
           <div className="formrow">
             <Field label="Live-инструмент">
-              <select value={symbol} onChange={(e) => S(e.target.value)}>
+              <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
                 <option>BTCUSDT</option>
                 <option>ETHUSDT</option>
               </select>
             </Field>
             <Field label="Live-интервал">
-              <select value={step} onChange={(e) => T(+e.target.value)}>
+              <select value={step} onChange={(e) => setStep(+e.target.value)}>
                 {[1, 60, 300].map((s) => (
                   <option key={s} value={s}>
                     {s} с
@@ -70,7 +70,7 @@ export function LiveMarket({ historical }: { historical: ReactNode }) {
           {error ? (
             <div className="inside">
               <p role="alert">{error}</p>
-              <button onClick={() => Retry(revision + 1)}>Повторить подключение</button>
+              <button onClick={() => setRevision(revision + 1)}>Повторить подключение</button>
             </div>
           ) : result ? (
             <>

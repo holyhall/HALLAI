@@ -4,25 +4,25 @@ import { Lines, type Bar } from './Chart'
 import { Field, Panel } from './Shared'
 
 export function ForecastReplay({ model, step }: { model: Run; step: number }) {
-  const [hs, H] = useState(model.config.horizons.at(-1)!),
-    [rows, R] = useState<Forecast[]>([]),
-    [origin, I] = useState(0),
-    [advance, A] = useState(0),
-    [bars, B] = useState<Bar[]>([]),
-    [err, E] = useState('')
+  const [hs, setHorizonsText] = useState(model.config.horizons.at(-1)!),
+    [rows, setRows] = useState<Forecast[]>([]),
+    [origin, setOrigin] = useState(0),
+    [advance, setAdvance] = useState(0),
+    [bars, setBars] = useState<Bar[]>([]),
+    [err, setError] = useState('')
   const h = model.config.horizons.includes(hs) ? hs : model.config.horizons.at(-1)!
   const f = rows[Math.min(origin, rows.length - 1)]
   useEffect(() => {
     let ok = true
-    R([])
-    I(0)
-    A(0)
+    setRows([])
+    setOrigin(0)
+    setAdvance(0)
     api<Forecast[]>('/runs/' + model.id + '/forecasts?horizon=' + h + '&limit=100')
       .then((x) => {
-        if (ok) R(x)
+        if (ok) setRows(x)
       })
       .catch((e) => {
-        if (ok) E(String(e))
+        if (ok) setError(String(e))
       })
     return () => {
       ok = false
@@ -30,19 +30,19 @@ export function ForecastReplay({ model, step }: { model: Run; step: number }) {
   }, [model.id, h])
   useEffect(() => {
     let ok = true
-    B([])
+    setBars([])
     if (f)
       api<Bar[]>(
         '/bars/' + model.config.dataset + '?end=' + f.outcome_at + '&limit=' + (60 + h / step),
       )
         .then((x) => {
           if (ok) {
-            B(x)
-            E('')
+            setBars(x)
+            setError('')
           }
         })
         .catch((e) => {
-          if (ok) E(String(e))
+          if (ok) setError(String(e))
         })
     return () => {
       ok = false
@@ -74,7 +74,7 @@ export function ForecastReplay({ model, step }: { model: Run; step: number }) {
       <div className="inside">
         <div className="fields">
           <Field label="Горизонт replay">
-            <select value={h} onChange={(e) => H(+e.target.value)}>
+            <select value={h} onChange={(e) => setHorizonsText(+e.target.value)}>
               {model.config.horizons.map((v) => (
                 <option key={v} value={v}>
                   {v} с
@@ -86,8 +86,8 @@ export function ForecastReplay({ model, step }: { model: Run; step: number }) {
             <select
               value={origin}
               onChange={(e) => {
-                I(+e.target.value)
-                A(0)
+                setOrigin(+e.target.value)
+                setAdvance(0)
               }}
             >
               {rows.map((x, i) => (
@@ -108,7 +108,7 @@ export function ForecastReplay({ model, step }: { model: Run; step: number }) {
                 min="0"
                 max={h / step}
                 value={advance}
-                onChange={(e) => A(+e.target.value)}
+                onChange={(e) => setAdvance(+e.target.value)}
               />
             </Field>
             <p>

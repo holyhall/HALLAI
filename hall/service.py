@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+from functools import lru_cache
 import csv
 import io
 import json
@@ -330,8 +331,12 @@ def paper(c: Paper):
 
 
 @app.get("/api/jobs")
-def jobs():
-    return store.jobs()
+def jobs(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=200),
+    state: str | None = None,
+):
+    return store.jobs(offset, limit, state)
 
 
 @app.post("/api/jobs/{job}/duplicate")
@@ -377,28 +382,44 @@ async def stream(job: str, req: Request, after: int = 0):
     return StreamingResponse(content(), media_type="text/event-stream")
 
 
+@lru_cache(maxsize=256)
+def summary(path, mtime, size):
+    r = store.read(path)
+    return {
+        k: r.get(k)
+        for k in (
+            "id",
+            "kind",
+            "created",
+            "config",
+            "metrics",
+            "hardware",
+            "status",
+            "validation_mae",
+        )
+    }
+
+
 @app.get("/api/runs")
-def runs():
+def runs(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=200),
+    kind: str | None = None,
+):
     result = []
     for path in sorted(
         store.RUNS.glob("*/report.json"), key=lambda p: p.stat().st_mtime, reverse=True
-    )[:200]:
-        r = store.read(path)
-        result.append(
-            {
-                k: r.get(k)
-                for k in (
-                    "id",
-                    "kind",
-                    "created",
-                    "config",
-                    "metrics",
-                    "hardware",
-                    "status",
-                    "validation_mae",
-                )
-            }
-        )
+    ):
+        stat = path.stat()
+        r = summary(path, stat.st_mtime_ns, stat.st_size)
+        if kind is not None and r["kind"] != kind:
+            continue
+        if offset:
+            offset -= 1
+            continue
+        result.append(r)
+        if len(result) >= limit:
+            break
     return result
 
 
@@ -572,6 +593,81 @@ class ConfirmHoldout(Strict):
 def open_holdout(run: str, c: ConfirmHoldout):
     registry.model_card(run)
     return submit("holdout", {"run": store.safe_id(run)})
+
+
+@app.get("/api/datasets/{identifier}/coverage")
+def coverage(identifier: str):
+    from collections import Counter
+    from datetime import datetime, timezone
+    import pyarrow.parquet as pq
+
+    m = data.manifest(identifier)
+    col = pq.read_table(store.DATA / m["id"] / "bars.parquet", columns=["time"])[
+        "time"
+    ].to_pylist()
+    counts = Counter(t // 86400 * 86400 for t in col)
+    # Include internal empty days. Return recent portion for pathological ranges.
+    begin = max(
+        m["start"] // 86400 * 86400, (m["end"] - 1) // 86400 * 86400 - 365 * 86400
+    )
+    return [
+        {
+            "day": datetime.fromtimestamp(t, timezone.utc).date().isoformat(),
+            "rows": counts[t],
+            "expected": (min(t + 86400, m["end"]) - max(t, m["start"])) // m["step"],
+        }
+        for t in range(begin, m["end"], 86400)
+    ]
+
+
+@app.post("/api/system/verify")
+def verify():
+    return submit("doctor", {})
+
+
+@app.get("/api/system/bundle")
+def diagnostic_bundle():
+    counts = {
+        k: sum(r["state"] == k for r in store.jobs())
+        for k in ("queued", "running", "failed", "interrupted")
+    }
+    result = {
+        "system": system(),
+        "jobs": counts,
+        "datasets": len(data.datasets()),
+        "storage_bytes": resources.footprint(),
+    }
+    saved = store.STATE / "consistency.json"
+    if saved.exists():
+        result["consistency"] = store.read(saved)
+    return JSONResponse(
+        result,
+        headers={"Content-Disposition": "attachment; filename=hall-diagnostics.json"},
+    )
+
+
+@app.get("/api/cache")
+def cache():
+    hashes = {m["raw_sha256"] for m in data.datasets()}
+    return [
+        {"id": p.name, "size": p.stat().st_size}
+        for p in (store.STATE / "uploads").glob("*")
+        if p.name in hashes
+    ]
+
+
+class ClearCache(Strict):
+    confirm: Literal[True]
+
+
+@app.post("/api/cache/{blob}")
+def clear_cache(blob: str, c: ClearCache):
+    blob = store.safe_id(blob)
+    raw = data.original(blob)
+    if store.digest(raw.read_bytes()) != blob:
+        raise ValueError("Хеш исходного снимка не совпал")
+    (store.STATE / "uploads" / blob).unlink(missing_ok=True)
+    return {"cleared": blob}
 
 
 if store.WEB.exists():

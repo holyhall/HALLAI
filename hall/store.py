@@ -100,10 +100,11 @@ def emit(job, kind, body):
         )
 
 
-def jobs():
+def jobs(offset=0, limit=200, state=None):
     with db() as c:
         rows = c.execute(
-            "SELECT * FROM jobs ORDER BY created DESC LIMIT 200"
+            "SELECT * FROM jobs WHERE (? IS NULL OR state=?) ORDER BY created DESC LIMIT ? OFFSET ?",
+            (state, state, limit, offset),
         ).fetchall()
     return [
         dict(

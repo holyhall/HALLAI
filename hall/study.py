@@ -107,7 +107,7 @@ def add_events(rows):
     cleaned = []
     for r in rows:
         rec = {
-            k: r.get(k)
+            k: (None if r.get(k) == "" else r.get(k))
             for k in (
                 "event_id",
                 "category",
@@ -161,7 +161,7 @@ def events_at(cutoff):
         if event_time(r["first_seen_at"]) > cutoff:
             continue
         if not r["published_at"] or event_time(r["published_at"]) > cutoff:
-            r.update(actual=None, previous=None, revision=None)
+            r.update(actual=None, previous=None, revision=None, published_at=None)
         latest[r["event_id"]] = r
     return list(latest.values())
 
@@ -232,6 +232,8 @@ def tune(job, cfg, log, boundary):
     import optuna
 
     m = data.manifest(cfg["dataset"])
+    if m["source"] == "collector":
+        raise ValueError("Для поиска нужен исторический снимок с регулярной сеткой")
     b = data.bars(m["id"])
     sets = [
         research.prepare(b, m["step"], cfg["horizons"], cfg["window"], f)

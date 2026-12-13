@@ -1,0 +1,399 @@
+{
+  "machine": {
+    "os": "Windows-11-10.0.22631-SP0",
+    "python": "3.13.14",
+    "ram_gib": 31.92,
+    "torch": "2.10.0+cu128",
+    "cuda": true,
+    "gpu": "NVIDIA GeForce RTX 3060"
+  },
+  "runs": {
+    "Ridge-cpu": {
+      "id": "e6ad6d03a1564102",
+      "config": {
+        "dataset": "binance-fe25075375197a27",
+        "companion": null,
+        "max_age_s": 0,
+        "model": "Ridge",
+        "horizons": [
+          60,
+          300
+        ],
+        "window": 32,
+        "seed": 42,
+        "epochs": 2,
+        "batch": 64,
+        "width": 64,
+        "lr": 0.001,
+        "patience": 5,
+        "alpha": 10.0,
+        "device": "cpu",
+        "max_seconds": 600,
+        "fold": 0
+      },
+      "hardware": {
+        "device": "cpu",
+        "parameters": null
+      },
+      "metrics": {
+        "60": {
+          "n": 179,
+          "mae_bps": 1.0990246534347534,
+          "zero_mae_bps": 0.9526486396789551,
+          "brier": 0.5146140771226775,
+          "coverage": 0.888268156424581,
+          "mae_difference_ci95": [
+            0.08113957177847624,
+            0.21865786351263522
+          ]
+        },
+        "300": {
+          "n": 179,
+          "mae_bps": 3.237403154373169,
+          "zero_mae_bps": 2.8977835178375244,
+          "brier": 0.7306306808124865,
+          "coverage": 0.8435754189944135,
+          "mae_difference_ci95": [
+            -0.10125515386462211,
+            0.7848065942525864
+          ]
+        }
+      },
+      "epochs": []
+    },
+    "HALL-TCN-cpu": {
+      "id": "a24cef0d30ab4759",
+      "config": {
+        "dataset": "binance-fe25075375197a27",
+        "companion": null,
+        "max_age_s": 0,
+        "model": "HALL-TCN",
+        "horizons": [
+          60,
+          300
+        ],
+        "window": 32,
+        "seed": 42,
+        "epochs": 2,
+        "batch": 64,
+        "width": 64,
+        "lr": 0.001,
+        "patience": 5,
+        "alpha": 10.0,
+        "device": "cpu",
+        "max_seconds": 600,
+        "fold": 0
+      },
+      "hardware": {
+        "device": "cpu",
+        "name": "CPU",
+        "parameters": 101710,
+        "epochs": 2,
+        "best_validation_loss": 0.787081265008008
+      },
+      "metrics": {
+        "60": {
+          "n": 179,
+          "mae_bps": 1.6028803586959839,
+          "zero_mae_bps": 0.9526486396789551,
+          "brier": 0.560069814155964,
+          "coverage": 0.8994413407821229,
+          "mae_difference_ci95": [
+            0.4891491875052452,
+            0.7917387038469313
+          ]
+        },
+        "300": {
+          "n": 179,
+          "mae_bps": 3.018359661102295,
+          "zero_mae_bps": 2.8977835178375244,
+          "brier": 0.6707821461931112,
+          "coverage": 0.6927374301675978,
+          "mae_difference_ci95": [
+            -0.22370569854974748,
+            0.5179409652948372
+          ]
+        }
+      },
+      "epochs": [
+        {
+          "epoch": 1,
+          "epochs": 2,
+          "step": 11,
+          "train_loss": 0.8573039670190411,
+          "validation_loss": 0.8752584218978882,
+          "lr": 0.001,
+          "gradient_norm": 3.877021074295044,
+          "samples_s": 780.452515250045,
+          "seconds": 0.8559136999974726,
+          "eta_seconds": 0.8559136999974726,
+          "batch": 64,
+          "checkpoint": 1797164882.1402967,
+          "per_horizon": {
+            "60": {
+              "mae_bps": 3.3400485515594482,
+              "accuracy": 0.4296296238899231,
+              "brier": 0.6877375841140747
+            },
+            "300": {
+              "mae_bps": 6.540454864501953,
+              "accuracy": 0.3777777850627899,
+              "brier": 0.7382365465164185
+            }
+          },
+          "vram_mib": 0
+        },
+        {
+          "epoch": 2,
+          "epochs": 2,
+          "step": 22,
+          "train_loss": 0.7469560843027995,
+          "validation_loss": 0.787081265008008,
+          "lr": 0.0005,
+          "gradient_norm": 1.4651342630386353,
+          "samples_s": 876.4625969617771,
+          "seconds": 0.7621545999973023,
+          "eta_seconds": 0.0,
+          "batch": 64,
+          "checkpoint": 1797164883.0406165,
+          "per_horizon": {
+            "60": {
+              "mae_bps": 1.833173394203186,
+              "accuracy": 0.4296296238899231,
+              "brier": 0.7112810015678406
+            },
+            "300": {
+              "mae_bps": 5.453766345977783,
+              "accuracy": 0.39259257912635803,
+              "brier": 0.6624125242233276
+            }
+          },
+          "vram_mib": 0
+        }
+      ]
+    },
+    "HALL-TCN-cuda": {
+      "id": "9d837c4fc92e44f8",
+      "config": {
+        "dataset": "binance-fe25075375197a27",
+        "companion": null,
+        "max_age_s": 0,
+        "model": "HALL-TCN",
+        "horizons": [
+          60,
+          300
+        ],
+        "window": 32,
+        "seed": 42,
+        "epochs": 2,
+        "batch": 64,
+        "width": 64,
+        "lr": 0.001,
+        "patience": 5,
+        "alpha": 10.0,
+        "device": "cuda",
+        "max_seconds": 600,
+        "fold": 0
+      },
+      "hardware": {
+        "device": "cuda",
+        "name": "NVIDIA GeForce RTX 3060",
+        "parameters": 101710,
+        "epochs": 2,
+        "best_validation_loss": 0.7908160580529107
+      },
+      "metrics": {
+        "60": {
+          "n": 179,
+          "mae_bps": 1.1320075988769531,
+          "zero_mae_bps": 0.9526486396789551,
+          "brier": 0.5452010123537508,
+          "coverage": 0.9497206703910615,
+          "mae_difference_ci95": [
+            0.07317082360386849,
+            0.25620254948735227
+          ]
+        },
+        "300": {
+          "n": 179,
+          "mae_bps": 3.45961856842041,
+          "zero_mae_bps": 2.8977835178375244,
+          "brier": 0.6639354488749646,
+          "coverage": 0.7374301675977654,
+          "mae_difference_ci95": [
+            0.06419714456424118,
+            1.1064278721809386
+          ]
+        }
+      },
+      "epochs": [
+        {
+          "epoch": 1,
+          "epochs": 2,
+          "step": 11,
+          "train_loss": 0.8395872715704455,
+          "validation_loss": 0.8235405387701812,
+          "lr": 0.001,
+          "gradient_norm": 2.440016746520996,
+          "samples_s": 594.0778266859699,
+          "seconds": 1.1244317999990017,
+          "eta_seconds": 1.1244317999990017,
+          "batch": 64,
+          "checkpoint": 1797164885.6721885,
+          "per_horizon": {
+            "60": {
+              "mae_bps": 2.6165385246276855,
+              "accuracy": 0.43703702092170715,
+              "brier": 0.6874879002571106
+            },
+            "300": {
+              "mae_bps": 6.0843024253845215,
+              "accuracy": 0.4000000059604645,
+              "brier": 0.6835176944732666
+            }
+          },
+          "vram_mib": 32.86474609375
+        },
+        {
+          "epoch": 2,
+          "epochs": 2,
+          "step": 22,
+          "train_loss": 0.7323136907851625,
+          "validation_loss": 0.7908160580529107,
+          "lr": 0.0005,
+          "gradient_norm": 1.3477102518081665,
+          "samples_s": 2134.136893370732,
+          "seconds": 0.3130071000014141,
+          "eta_seconds": 0.0,
+          "batch": 64,
+          "checkpoint": 1797164886.1316345,
+          "per_horizon": {
+            "60": {
+              "mae_bps": 1.9076508283615112,
+              "accuracy": 0.4296296238899231,
+              "brier": 0.7122177481651306
+            },
+            "300": {
+              "mae_bps": 5.7747321128845215,
+              "accuracy": 0.4296296238899231,
+              "brier": 0.6418376564979553
+            }
+          },
+          "vram_mib": 32.8671875
+        }
+      ]
+    }
+  },
+  "manifest": {
+    "version": 1,
+    "source": "binance",
+    "symbol": "BTCUSDT",
+    "step": 60,
+    "raw_sha256": "fc4d195d3c018f1f3185d927b445c2339e15aa6da45f19afbf32e688657d9361",
+    "mapping": {},
+    "format": "csv",
+    "id": "binance-fe25075375197a27",
+    "rows": 1440,
+    "start": 1717200000,
+    "end": 1717286400,
+    "duplicates": 0,
+    "gaps": [],
+    "gap_count": 0,
+    "missing": 0,
+    "size_bytes": 100964,
+    "derived_sha256": "4abf0727d86b8f6324312dc97074776de38546d04043976bafeaeb105cb6d0c4",
+    "origin": "https://data.binance.vision/data/spot/daily/klines/BTCUSDT/1m/BTCUSDT-1m-2024-06-01.zip",
+    "received_at": 1797162763.1042328,
+    "availability": "open_time + interval; historical assumption"
+  },
+  "split": {
+    "train": 668,
+    "validation": 135,
+    "calibration": 106,
+    "evaluation": 179
+  },
+  "backtest": {
+    "run": "30e279f6497d47e2",
+    "closed": 35,
+    "closed_pnl": "-4.29551245",
+    "balance": "9995.70448755",
+    "closed_fees": "3.50031809",
+    "max_drawdown": 0.0004295512452882052,
+    "rejects": 6,
+    "open_position": false,
+    "interrupted": false,
+    "profit_factor": 0.0,
+    "tail_5pct": -0.175183077,
+    "gross": "-0.79519438",
+    "funding": "0.00000000",
+    "turnover": "7000.79519438",
+    "locked_collateral": "0.00000000",
+    "available_balance": "9995.70448755",
+    "marked_equity": "9995.70448755",
+    "exposure": 0.7650273224043715,
+    "stress_exits": 0,
+    "mean_net": -0.12272892714285713,
+    "median_net": -0.1291512,
+    "hit_rate": 0.0,
+    "no_position_pnl": "0.00000000"
+  },
+  "hashes": {
+    "checked_datasets": 7,
+    "all_ok": true
+  },
+  "live": {
+    "id": "a5d9c01ccecb4121",
+    "duration_budget_seconds": 370,
+    "metrics": {
+      "closed": 1,
+      "closed_pnl": "-0.16407258",
+      "balance": "9999.78592742",
+      "closed_fees": "0.10002562",
+      "max_drawdown": 2.1407258e-05,
+      "rejects": 0,
+      "open_position": true,
+      "interrupted": false,
+      "profit_factor": 0.0,
+      "tail_5pct": -0.16407258,
+      "gross": "-0.06404696",
+      "funding": "0.00000000",
+      "turnover": "200.06404696",
+      "exposure": 0.6666666666666666,
+      "stress_exits": 0,
+      "mean_net": -0.16407258,
+      "median_net": -0.16407258,
+      "hit_rate": 0.0,
+      "no_position_pnl": "0.00000000"
+    },
+    "reproduced": "3a3fc43180b84069",
+    "same_ledger": true,
+    "same_equity": true
+  },
+  "optuna": [
+    {
+      "n": 0,
+      "state": "COMPLETE",
+      "params": {
+        "alpha": 0.7459343285726545
+      },
+      "mae": 3.204307715098063
+    },
+    {
+      "n": 1,
+      "state": "COMPLETE",
+      "params": {
+        "alpha": 566.9849511478844
+      },
+      "mae": 2.1691352923711142
+    },
+    {
+      "n": 2,
+      "state": "COMPLETE",
+      "params": {
+        "alpha": 45.70563099801453
+      },
+      "mae": 2.269498268763224
+    }
+  ],
+  "l2_deltas": 72
+}

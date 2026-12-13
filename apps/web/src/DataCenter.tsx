@@ -13,22 +13,22 @@ export function DataCenter({
   select: (id: string) => void
   task: Task
 }) {
-  const [symbol, S] = useState('BTCUSDT'),
-    [day, D] = useState('2024-06-01'),
-    [step, T] = useState(60),
-    [file, F] = useState<File | null>(null),
-    [mapping, M] = useState('{}'),
-    [custom, C] = useState('BTCUSDT')
-  const [tab, A] = useState('Архив'),
-    [err, E] = useState(''),
-    [end, End] = useState(''),
-    [layout, Layout] = useState('bars'),
-    [ids, Ids] = useState<string[]>([]),
-    [resample, Re] = useState(60),
-    [depth, Depth] = useState(false),
-    [synthetic, Synthetic] = useState(false),
-    [from, From] = useState(''),
-    [to, To] = useState('')
+  const [symbol, setSymbol] = useState('BTCUSDT'),
+    [day, setDay] = useState('2024-06-01'),
+    [step, setStep] = useState(60),
+    [file, setFile] = useState<File | null>(null),
+    [mapping, setMapping] = useState('{}'),
+    [custom, setCustom] = useState('BTCUSDT')
+  const [tab, setTab] = useState('Архив'),
+    [err, setError] = useState(''),
+    [end, setEnd] = useState(''),
+    [layout, setLayout] = useState('bars'),
+    [ids, setIds] = useState<string[]>([]),
+    [resample, setResample] = useState(60),
+    [depth, setDepth] = useState(false),
+    [synthetic, setSynthetic] = useState(false),
+    [from, setFrom] = useState(''),
+    [to, setTo] = useState('')
   return (
     <>
       <Panel title="Добавить данные" extra={<Badge>UTC</Badge>}>
@@ -37,8 +37,8 @@ export function DataCenter({
             <button
               className={t === tab ? 'sel' : ''}
               onClick={() => {
-                A(t)
-                E('')
+                setTab(t)
+                setError('')
               }}
               key={t}
             >
@@ -50,9 +50,9 @@ export function DataCenter({
           className="formrow"
           onSubmit={async (e) => {
             e.preventDefault()
-            E('')
+            setError('')
             if (tab === 'Файл') {
-              if (!file) return E('Выберите файл')
+              if (!file) return setError('Выберите файл')
               const fd = new FormData()
               fd.append('file', file)
               fd.append('symbol', custom)
@@ -75,10 +75,10 @@ export function DataCenter({
                   value={custom}
                   required
                   pattern="[A-Z0-9_-]{1,24}"
-                  onChange={(e) => C(e.target.value)}
+                  onChange={(e) => setCustom(e.target.value)}
                 />
               ) : (
-                <select value={symbol} onChange={(e) => S(e.target.value)}>
+                <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
                   <option>BTCUSDT</option>
                   <option>ETHUSDT</option>
                 </select>
@@ -87,17 +87,17 @@ export function DataCenter({
           )}
           {tab === 'Архив' && (
             <Field label="Дата архива UTC">
-              <input type="date" required value={day} onChange={(e) => D(e.target.value)} />
+              <input type="date" required value={day} onChange={(e) => setDay(e.target.value)} />
             </Field>
           )}
           {tab === 'Архив' && (
             <Field label="По дату UTC включительно">
-              <input type="date" min={day} value={end} onChange={(e) => End(e.target.value)} />
+              <input type="date" min={day} value={end} onChange={(e) => setEnd(e.target.value)} />
             </Field>
           )}
           {tab === 'Файл' && (
             <Field label="Схема файла">
-              <select value={layout} onChange={(e) => Layout(e.target.value)}>
+              <select value={layout} onChange={(e) => setLayout(e.target.value)}>
                 <option value="bars">Закрытые свечи OHLCV</option>
                 <option value="trades">Сделки · time, trade_id, price, quantity</option>
               </select>
@@ -105,7 +105,7 @@ export function DataCenter({
           )}
           {(tab === 'Архив' || tab === 'Файл') && (
             <Field label="Интервал">
-              <select value={step} onChange={(e) => T(+e.target.value)}>
+              <select value={step} onChange={(e) => setStep(+e.target.value)}>
                 {(tab === 'Файл' ? [1, 5, 15, 30, 60, 300] : [1, 60, 300]).map((v) => (
                   <option key={v} value={v}>
                     {v} с
@@ -121,13 +121,13 @@ export function DataCenter({
                   required
                   type="file"
                   accept=".csv,.parquet"
-                  onChange={(e) => F(e.target.files?.[0] || null)}
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
                 />
               </Field>
               <Field label="Происхождение файла">
                 <select
                   value={synthetic ? 'synthetic' : 'import'}
-                  onChange={(e) => Synthetic(e.target.value === 'synthetic')}
+                  onChange={(e) => setSynthetic(e.target.value === 'synthetic')}
                 >
                   <option value="import">Пользовательские данные</option>
                   <option value="synthetic">Синтетическая выборка</option>
@@ -136,7 +136,7 @@ export function DataCenter({
               <Field label="Соответствие столбцов · JSON">
                 <input
                   value={mapping}
-                  onChange={(e) => M(e.target.value)}
+                  onChange={(e) => setMapping(e.target.value)}
                   placeholder='{"time":"open_time"}'
                 />
               </Field>
@@ -146,7 +146,7 @@ export function DataCenter({
             <Field label="Публичный поток">
               <select
                 value={depth ? 'depth' : 'bars'}
-                onChange={(e) => Depth(e.target.value === 'depth')}
+                onChange={(e) => setDepth(e.target.value === 'depth')}
               >
                 <option value="bars">Секундные свечи</option>
                 <option value="depth">L2 · snapshot + delta</option>
@@ -224,7 +224,7 @@ export function DataCenter({
             <select
               multiple
               value={ids}
-              onChange={(e) => Ids(Array.from(e.target.selectedOptions, (x) => x.value))}
+              onChange={(e) => setIds(Array.from(e.target.selectedOptions, (x) => x.value))}
             >
               {sets.map((x) => (
                 <option key={x.id} value={x.id}>
@@ -235,7 +235,7 @@ export function DataCenter({
           </Field>
           <div className="formrow">
             <Field label="Интервал результата">
-              <select value={resample} onChange={(e) => Re(+e.target.value)}>
+              <select value={resample} onChange={(e) => setResample(+e.target.value)}>
                 {[1, 5, 15, 30, 60, 300].map((n) => (
                   <option key={n} value={n}>
                     {n} с
@@ -244,10 +244,10 @@ export function DataCenter({
               </select>
             </Field>
             <Field label="От UTC">
-              <input type="datetime-local" value={from} onChange={(e) => From(e.target.value)} />
+              <input type="datetime-local" value={from} onChange={(e) => setFrom(e.target.value)} />
             </Field>
             <Field label="До UTC">
-              <input type="datetime-local" value={to} onChange={(e) => To(e.target.value)} />
+              <input type="datetime-local" value={to} onChange={(e) => setTo(e.target.value)} />
             </Field>
             <button
               disabled={!ids.length}

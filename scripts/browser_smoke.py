@@ -93,7 +93,16 @@ def main():
             page.get_by_role("button", name="Найти аналоги").click()
             expect(page.get_by_text("Расстояние", exact=True)).to_be_visible()
         nav("Обзор")
-        btc = next((d for d in api("/datasets") if d["source"] == "binance"), None)
+        btc = next(
+            (
+                d
+                for d in api("/datasets")
+                if d["source"] == "binance"
+                and d["symbol"] == "BTCUSDT"
+                and d["step"] == 60
+            ),
+            None,
+        )
         if btc:
             page.get_by_label("Активный снимок").select_option(btc["id"])
         notice = page.get_by_role("button", name="Закрыть уведомление")
@@ -114,7 +123,11 @@ def main():
             ("Центр данных", "data"),
         ]:
             nav(screen)
-            page.wait_for_timeout(500)
+            if screen == "Студия обучения":
+                training = page.locator(".joblist button").filter(has_text="Обучение")
+                if training.count():
+                    training.first.click()
+            page.wait_for_timeout(750)
             page.screenshot(path=OUT / (name + ".png"), full_page=True)
         page.keyboard.press("Tab")
         assert page.evaluate("document.activeElement !== document.body")

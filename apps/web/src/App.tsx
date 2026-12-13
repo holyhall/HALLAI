@@ -46,6 +46,7 @@ import { DataCenter } from './DataCenter'
 import { Studio, Registry, Monitor } from './Studio'
 import { Paper, Risk } from './Paper'
 import { Memory } from './Memory'
+import { Inspector, Cache, Calendar } from './Inspector'
 import { ForecastReplay } from './ForecastReplay'
 import { LiveMarket } from './LiveMarket'
 import { Resources, TrialReport, Stress } from './Operations'
@@ -97,9 +98,9 @@ function Star() {
   )
 }
 function Clock() {
-  const [t, T] = useState(Date.now())
+  const [t, setClock] = useState(Date.now())
   useEffect(() => {
-    const id = setInterval(() => T(Date.now()), 1000)
+    const id = setInterval(() => setClock(Date.now()), 1000)
     return () => clearInterval(id)
   }, [])
   return (
@@ -112,27 +113,31 @@ function Clock() {
   )
 }
 function App() {
-  const [page, P] = useState<string>(() => localStorage.getItem('hall-page') || 'Обзор'),
-    [collapsed, N] = useState(false)
-  const [sets, D] = useState<Dataset[]>([]),
-    [runs, R] = useState<Run[]>([]),
-    [jobs, J] = useState<Job[]>([]),
-    [sys, Y] = useState<System>()
-  const [chosen, C] = useState(localStorage.getItem('hall-dataset') || ''),
-    [focused, F] = useState(''),
-    [msg, M] = useState(''),
-    [error, E] = useState(''),
-    [busy, B] = useState(false)
-  const [newModelId, MR] = useState('')
-  const m = sets.find((x) => x.id === chosen) || sets.find((x) => x.source === 'binance') || sets[0]
+  const [page, setPage] = useState<string>(() => localStorage.getItem('hall-page') || 'Обзор'),
+    [collapsed, setCollapsed] = useState(false)
+  const [sets, setSets] = useState<Dataset[]>([]),
+    [runs, setRuns] = useState<Run[]>([]),
+    [jobs, setJobs] = useState<Job[]>([]),
+    [sys, setSystem] = useState<System>()
+  const [chosen, setChosen] = useState(localStorage.getItem('hall-dataset') || ''),
+    [focused, setFocused] = useState(''),
+    [msg, setMessage] = useState(''),
+    [error, setError] = useState(''),
+    [busy, setBusy] = useState(false)
+  const [newModelId, setNewModelId] = useState('')
+  const m =
+    sets.find((x) => x.id === chosen) ||
+    sets.find((x) => x.source === 'binance' && x.symbol === 'BTCUSDT' && x.step === 60) ||
+    sets.find((x) => x.source === 'binance') ||
+    sets[0]
   const navigate = (p: string) => {
-    P(p)
+    setPage(p)
     localStorage.setItem('hall-page', p)
-    if (window.innerWidth < 900) N(false)
+    if (window.innerWidth < 900) setCollapsed(false)
     window.scrollTo(0, 0)
   }
   const select = (id: string) => {
-    C(id)
+    setChosen(id)
     localStorage.setItem('hall-dataset', id)
   }
   const refresh = useCallback(async () => {
@@ -143,13 +148,13 @@ function App() {
         api<Job[]>('/jobs'),
         api<System>('/system'),
       ])
-      D(d)
-      R(r)
-      J(j)
-      Y(s)
-      E('')
+      setSets(d)
+      setRuns(r)
+      setJobs(j)
+      setSystem(s)
+      setError('')
     } catch (e) {
-      E(String(e))
+      setError(String(e))
     }
   }, [])
   useEffect(() => {
@@ -159,16 +164,16 @@ function App() {
   }, [refresh])
   useEffect(() => {
     if (!msg) return
-    const t = setTimeout(() => M(''), 9000)
+    const t = setTimeout(() => setMessage(''), 9000)
     return () => clearTimeout(t)
   }, [msg])
   const task: Task = async (url, body = {}) => {
     if (busy) return
-    B(true)
+    setBusy(true)
     try {
       const v = await api<{ id: string; state: string }>(url, body)
-      F(v.id)
-      M(
+      setFocused(v.id)
+      setMessage(
         'Задача ' +
           v.id +
           ' · ' +
@@ -183,40 +188,40 @@ function App() {
       await refresh()
       return v.id
     } catch (e) {
-      M(String(e))
+      setMessage(String(e))
     } finally {
-      B(false)
+      setBusy(false)
     }
   }
   const trained = runs.filter((r) => r.kind === 'train' && r.config.dataset === m?.id)
   const model = trained.find((t) => t.id === newModelId) || trained[0]
-  const [tf, T] = useState(0),
-    [bars, Q] = useState<Bar[]>([]),
-    [marketErr, ME] = useState(''),
-    [loading, LD] = useState(false)
+  const [tf, setTimeframe] = useState(0),
+    [bars, setBars] = useState<Bar[]>([]),
+    [marketErr, setMarketErr] = useState(''),
+    [loading, setLoading] = useState(false)
   const timeframe = tf && m && tf >= m.step && tf % m.step === 0 ? tf : m?.step || 60
   useEffect(() => {
     let ok = true
-    Q([])
-    ME('')
+    setBars([])
+    setMarketErr('')
     if (!m) return
-    LD(true)
+    setLoading(true)
     api<Bar[]>('/bars/' + m.id + '?limit=600&step=' + timeframe)
       .then((a) => {
-        if (ok) Q(a)
+        if (ok) setBars(a)
       })
       .catch((e) => {
-        if (ok) ME(String(e))
+        if (ok) setMarketErr(String(e))
       })
       .finally(() => {
-        if (ok) LD(false)
+        if (ok) setLoading(false)
       })
     return () => {
       ok = false
     }
   }, [m?.id, timeframe])
   const focus = (id: string) => {
-    F(id)
+    setFocused(id)
     navigate('Студия обучения')
   }
   const last = bars.at(-1),
@@ -249,7 +254,11 @@ function App() {
               {[...new Set([m.step, 60, 300, 900])]
                 .filter((t) => t >= m.step && t % m.step === 0)
                 .map((t) => (
-                  <button key={t} className={t === timeframe ? 'sel' : ''} onClick={() => T(t)}>
+                  <button
+                    key={t}
+                    className={t === timeframe ? 'sel' : ''}
+                    onClick={() => setTimeframe(t)}
+                  >
                     {t < 60 ? t + 'с' : t / 60 + 'м'}
                   </button>
                 ))}
@@ -340,7 +349,7 @@ function App() {
           <button
             className="iconbtn"
             aria-label="Свернуть или открыть меню"
-            onClick={() => N(!collapsed)}
+            onClick={() => setCollapsed(!collapsed)}
           >
             {collapsed ? <Menu /> : <PanelLeftClose />}
           </button>
@@ -399,7 +408,11 @@ function App() {
             <div role="status" className="notice">
               <Activity size={15} />
               <span>{msg}</span>
-              <button aria-label="Закрыть уведомление" className="iconbtn" onClick={() => M('')}>
+              <button
+                aria-label="Закрыть уведомление"
+                className="iconbtn"
+                onClick={() => setMessage('')}
+              >
                 <X size={14} />
               </button>
             </div>
@@ -566,7 +579,7 @@ function App() {
               <Panel title="Прогнозы · окно evaluation">
                 <div className="inside">
                   <Field label="Обученная модель">
-                    <select value={model?.id || ''} onChange={(e) => MR(e.target.value)}>
+                    <select value={model?.id || ''} onChange={(e) => setNewModelId(e.target.value)}>
                       {trained.map((r) => (
                         <option key={r.id} value={r.id}>
                           {r.config.model} · {r.id}
@@ -583,7 +596,13 @@ function App() {
               </Panel>
             </>
           )}
-          {page === 'Центр данных' && <DataCenter sets={sets} m={m} select={select} task={task} />}
+          {page === 'Центр данных' && (
+            <>
+              <DataCenter sets={sets} m={m} select={select} task={task} />
+              {m && <Inspector m={m} />}
+              <Cache />
+            </>
+          )}
           {page === 'Студия обучения' && (
             <Studio
               sets={sets}
@@ -592,7 +611,7 @@ function App() {
               task={task}
               jobs={jobs}
               focused={focused}
-              focus={F}
+              focus={setFocused}
             />
           )}
           {page === 'Эксперименты' && (
@@ -608,7 +627,7 @@ function App() {
               <Monitor
                 jobs={jobs.filter((j) => j.kind === 'paper')}
                 focused={focused}
-                focus={F}
+                focus={setFocused}
                 task={task}
               />
             </>
@@ -619,7 +638,12 @@ function App() {
               <Stress runs={runs} task={task} />
             </>
           )}
-          {page === 'Историческая память' && <Memory key={m?.id} m={m} />}
+          {page === 'Историческая память' && (
+            <>
+              <Memory key={m?.id} m={m} />
+              <Calendar />
+            </>
+          )}
           {page === 'Отчёты' && (
             <Panel title="Сохранённые результаты">
               {runs.length ? (
@@ -667,7 +691,7 @@ function App() {
                       defaultValue={localStorage.getItem('hall-zone') || 'UTC'}
                       onChange={(e) => {
                         localStorage.setItem('hall-zone', e.target.value)
-                        M('Часовой пояс сохранён')
+                        setMessage('Часовой пояс сохранён')
                       }}
                     >
                       {['UTC', 'Europe/Moscow', 'Europe/Berlin', 'America/New_York'].map((z) => (
@@ -685,6 +709,18 @@ function App() {
                     <dt>Исполнение</dt>
                     <dd>Виртуальный локальный журнал</dd>
                   </dl>
+                  <div className="actionrow">
+                    <button onClick={() => task('/system/verify', {})}>
+                      Проверить хеши снимков
+                    </button>
+                    <a href="/api/system/bundle">Скачать диагностику</a>
+                  </div>
+                  <p>
+                    TradingView Lightweight Charts™ · Copyright (с) 2025 TradingView, Inc.{' '}
+                    <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
+                      TradingView
+                    </a>
+                  </p>
                   <a href="/api/system" target="_blank">
                     Диагностика JSON ↗
                   </a>
@@ -708,21 +744,21 @@ function App() {
   )
 }
 function ForecastTable({ model }: { model: Run }) {
-  const [rows, R] = useState<Forecast[]>([]),
-    [h, H] = useState(model.config.horizons[0]),
-    [err, E] = useState('')
+  const [rows, setRows] = useState<Forecast[]>([]),
+    [h, setHorizon] = useState(model.config.horizons[0]),
+    [err, setError] = useState('')
   const horizon = model.config.horizons.includes(h) ? h : model.config.horizons[0]
   useEffect(() => {
     let ok = true
     api<Forecast[]>('/runs/' + model.id + '/forecasts?horizon=' + horizon + '&limit=20')
       .then((r) => {
         if (ok) {
-          R(r)
-          E('')
+          setRows(r)
+          setError('')
         }
       })
       .catch((e) => {
-        if (ok) E(String(e))
+        if (ok) setError(String(e))
       })
     return () => {
       ok = false
@@ -731,7 +767,7 @@ function ForecastTable({ model }: { model: Run }) {
   return (
     <>
       <Field label="Горизонт">
-        <select value={horizon} onChange={(e) => H(+e.target.value)}>
+        <select value={horizon} onChange={(e) => setHorizon(+e.target.value)}>
           {model.config.horizons.map((v) => (
             <option key={v} value={v}>
               {v} с

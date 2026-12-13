@@ -1024,3 +1024,27 @@ pre {
     font-size: 11px;
   }
 }
+.coverage {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.coverage > span {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 6px 9px;
+  font-size: 10px;
+}
+.coverage progress {
+  width: 72px;
+  height: 7px;
+  accent-color: #77ba9d;
+  grid-row: 2;
+}
+.coverage small {
+  grid-row: 2;
+}

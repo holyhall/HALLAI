@@ -35,3 +35,34 @@ def doctor():
 
 if __name__ == "__main__":
     print(json.dumps(doctor(), ensure_ascii=False, indent=2))
+
+
+def consistency(boundary):
+    import hashlib
+    import time
+    from . import data, store
+
+    rows = []
+    for manifest in data.datasets():
+        boundary()
+        ok = True
+        for name, key in (
+            ("bars.parquet", "derived_sha256"),
+            ("raw.bin", "raw_sha256"),
+        ):
+            path = store.DATA / manifest["id"] / name
+            if not path.is_file():
+                ok = False
+                continue
+            with path.open("rb") as f:
+                ok &= hashlib.file_digest(f, "sha256").hexdigest() == manifest[key]
+        rows.append({"dataset": manifest["id"], "ok": ok})
+    result = {
+        "checked": time.time(),
+        "all_ok": all(x["ok"] for x in rows),
+        "items": rows,
+    }
+    store.save(store.STATE / "consistency.json", result)
+    if not result["all_ok"]:
+        raise ValueError("Нарушена целостность снимка. См. диагностический отчёт.")
+    return {"checked_datasets": len(rows), "all_ok": True}

@@ -29,6 +29,7 @@ class Ledger:
         self.c = c
         self.step = step
         self.balance = money(dec(c.balance))
+        self.last_equity = self.balance
         self.peak = self.balance
         self.dd = D(0)
         self.pending = None
@@ -78,6 +79,7 @@ class Ledger:
         )
 
     def mark(self, t, value):
+        self.last_equity = money(value)
         self.peak = max(value, self.peak)
         self.dd = max(self.dd, (self.peak - value) / self.peak)
         self.curve.append({"time": t, "value": float(money(value))})
@@ -205,7 +207,15 @@ class Ledger:
                     D(0),
                 )
             ),
-            exposure=sum(x["held_seconds"] for x in self.ledger)
+            locked_collateral=render(dec(self.c.collateral) if self.position else D(0)),
+            available_balance=render(
+                self.balance - (dec(self.c.collateral) if self.position else D(0))
+            ),
+            marked_equity=render(self.last_equity),
+            exposure=(
+                sum(x["held_seconds"] for x in self.ledger)
+                + (self.last - self.position["fill"] if self.position else 0)
+            )
             / max(
                 1, (self.curve[-1]["time"] - self.curve[0]["time"]) if self.curve else 1
             ),

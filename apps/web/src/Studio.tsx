@@ -3,6 +3,7 @@ import { Play, SlidersHorizontal } from 'lucide-react'
 import { Panel, Field, Badge, Empty, Exports, Jobs } from './Shared'
 import { Lines } from './Chart'
 import { ModelActions } from './Operations'
+import { Compare } from './Compare'
 import {
   api,
   num,
@@ -32,19 +33,19 @@ export function Studio({
   focused: string
   focus: (v: string) => void
 }) {
-  const [model, M] = useState('HALL-TCN'),
-    [epochs, E] = useState(4),
-    [seed, S] = useState(42),
-    [device, D] = useState('auto'),
-    [w, W] = useState(32),
-    [budget, B] = useState(600),
-    [hs, H] = useState('60,300'),
-    [lr, L] = useState(0.001),
-    [batch, A] = useState(64),
-    [trials, T] = useState(3),
-    [alpha, Alpha] = useState(10),
-    [fold, Fold] = useState(0),
-    [peer, Peer] = useState('')
+  const [model, setModel] = useState('HALL-TCN'),
+    [epochs, setEpochs] = useState(4),
+    [seed, setSeed] = useState(42),
+    [device, setDevice] = useState('auto'),
+    [w, setWindowLength] = useState(32),
+    [budget, setBudget] = useState(600),
+    [hs, setHorizonsText] = useState('60,300'),
+    [lr, setLearningRate] = useState(0.001),
+    [batch, setBatch] = useState(64),
+    [trials, setTrials] = useState(3),
+    [alpha, setAlpha] = useState(10),
+    [fold, setFold] = useState(0),
+    [peer, setPeer] = useState('')
   const bounds = m?.step || 60
   const horizons = hs
     .split(',')
@@ -52,23 +53,23 @@ export function Studio({
     .filter((x) => x >= bounds && x % bounds === 0)
   const preset = (profile: string) => {
     if (profile === 'smoke') {
-      D('cpu')
-      W(32)
-      E(2)
-      B(180)
+      setDevice('cpu')
+      setWindowLength(32)
+      setEpochs(2)
+      setBudget(180)
     } else if (profile === 'balanced') {
-      D('cuda')
-      W(64)
-      E(12)
-      B(1800)
+      setDevice('cuda')
+      setWindowLength(64)
+      setEpochs(12)
+      setBudget(1800)
     } else {
-      D('cuda')
-      W(64)
-      E(250)
-      B(21600)
+      setDevice('cuda')
+      setWindowLength(64)
+      setEpochs(250)
+      setBudget(21600)
     }
-    A(64)
-    M('HALL-TCN')
+    setBatch(64)
+    setModel('HALL-TCN')
   }
   return (
     <>
@@ -117,7 +118,7 @@ export function Studio({
               </select>
             </Field>
             <Field label="Контекстный рынок">
-              <select value={peer} onChange={(e) => Peer(e.target.value)}>
+              <select value={peer} onChange={(e) => setPeer(e.target.value)}>
                 <option value="">Один инструмент</option>
                 {sets
                   .filter(
@@ -131,7 +132,7 @@ export function Studio({
               </select>
             </Field>
             <Field label="Архитектура">
-              <select value={model} onChange={(e) => M(e.target.value)}>
+              <select value={model} onChange={(e) => setModel(e.target.value)}>
                 {['Zero', 'Ridge', 'LightGBM', 'HALL-TCN', 'HALL-GRU', 'HALL-Transformer'].map(
                   (a) => (
                     <option key={a}>{a}</option>
@@ -140,10 +141,10 @@ export function Studio({
               </select>
             </Field>
             <Field label="Горизонты, секунды">
-              <input value={hs} required onChange={(e) => H(e.target.value)} />
+              <input value={hs} required onChange={(e) => setHorizonsText(e.target.value)} />
             </Field>
             <Field label="Вычислитель">
-              <select value={device} onChange={(e) => D(e.target.value)}>
+              <select value={device} onChange={(e) => setDevice(e.target.value)}>
                 <option value="auto">Автоматически</option>
                 <option>cpu</option>
                 <option>cuda</option>
@@ -156,14 +157,14 @@ export function Studio({
             </summary>
             <div className="fields">
               {[
-                ['Эпохи', epochs, E, 1, 500],
-                ['Контекст', w, W, 8, 256],
-                ['Seed', seed, S, 0, 100000],
-                ['Бюджет, с', budget, B, 10, 28800],
-                ['Batch', batch, A, 4, 512],
-                ['Ridge α', alpha, Alpha, 0.001, 10000],
-                ['Fold (0 свежий)', fold, Fold, 0, 2],
-                ['Learning rate', lr, L, 0.00001, 0.02],
+                ['Эпохи', epochs, setEpochs, 1, 500],
+                ['Контекст', w, setWindowLength, 8, 256],
+                ['Seed', seed, setSeed, 0, 100000],
+                ['Бюджет, с', budget, setBudget, 10, 28800],
+                ['Batch', batch, setBatch, 4, 512],
+                ['Ridge α', alpha, setAlpha, 0.001, 10000],
+                ['Fold (0 свежий)', fold, setFold, 0, 2],
+                ['Learning rate', lr, setLearningRate, 0.00001, 0.02],
               ].map(([label, v, fn, min, max]) => (
                 <Field label={String(label)} key={String(label)}>
                   <input
@@ -193,7 +194,7 @@ export function Studio({
               min="1"
               max="40"
               value={trials}
-              onChange={(e) => T(+e.target.value)}
+              onChange={(e) => setTrials(+e.target.value)}
             />
           </Field>
           <button
@@ -230,21 +231,21 @@ export function Monitor({
   task: Task
 }) {
   const j = jobs.find((j) => j.id === focused) || jobs[0]
-  const [logs, Q] = useState<Log[]>([]),
-    [err, E] = useState(''),
-    [query, Filter] = useState(''),
-    [level, Level] = useState('all')
+  const [logs, setLogs] = useState<Log[]>([]),
+    [err, setError] = useState(''),
+    [query, setQuery] = useState(''),
+    [level, setLevel] = useState('all')
   useEffect(() => {
     if (!j) {
-      Q([])
+      setLogs([])
       return
     }
     let ok = true,
       cursor = 0
     let all: Log[] = []
     let busy = false
-    Q([])
-    E('')
+    setLogs([])
+    setError('')
     async function tick() {
       if (busy) return
       busy = true
@@ -253,10 +254,10 @@ export function Monitor({
         if (ok && a.length) {
           cursor = a[a.length - 1].seq
           all = [...all, ...a].slice(-1500)
-          Q(all)
+          setLogs(all)
         }
       } catch (e) {
-        if (ok) E(String(e))
+        if (ok) setError(String(e))
       } finally {
         busy = false
       }
@@ -332,12 +333,12 @@ export function Monitor({
                 aria-label="Поиск в журнале"
                 placeholder="Поиск в журнале"
                 value={query}
-                onChange={(e) => Filter(e.target.value)}
+                onChange={(e) => setQuery(e.target.value)}
               />
               <select
                 aria-label="Уровень журнала"
                 value={level}
-                onChange={(e) => Level(e.target.value)}
+                onChange={(e) => setLevel(e.target.value)}
               >
                 <option value="all">Все уровни</option>
                 <option value="error">Ошибки</option>
@@ -377,10 +378,10 @@ export function Monitor({
 }
 export function Registry({ runs, task }: { runs: Run[]; task: Task }) {
   const trained = runs.filter((r) => r.kind === 'train')
-  const [id, I] = useState(''),
-    [compare, C] = useState(''),
-    [card, K] = useState<TrainCard>(),
-    [err, E] = useState('')
+  const [id, setSelectedId] = useState(''),
+    [compare, setCompare] = useState(''),
+    [card, setCard] = useState<TrainCard>(),
+    [err, setError] = useState('')
   const selected = trained.find((t) => t.id === id) || trained[0],
     other = trained.find((t) => t.id === compare)
   useEffect(() => {
@@ -389,12 +390,12 @@ export function Registry({ runs, task }: { runs: Run[]; task: Task }) {
       api<TrainCard>('/runs/' + selected.id)
         .then((r) => {
           if (ok) {
-            K(r)
-            E('')
+            setCard(r)
+            setError('')
           }
         })
         .catch((e) => {
-          if (ok) E(String(e))
+          if (ok) setError(String(e))
         })
     return () => {
       ok = false
@@ -425,7 +426,7 @@ export function Registry({ runs, task }: { runs: Run[]; task: Task }) {
                     <td>{r.hardware?.device}</td>
                     <td>{r.config.dataset}</td>
                     <td>
-                      <button className="small" onClick={() => I(r.id)}>
+                      <button className="small" onClick={() => setSelectedId(r.id)}>
                         Открыть
                       </button>
                     </td>
@@ -443,7 +444,7 @@ export function Registry({ runs, task }: { runs: Run[]; task: Task }) {
         <Panel title={selected.config.model + ' · оценка'} extra={<Exports id={selected.id} />}>
           <div className="inside">
             <Field label="Сравнить с запуском">
-              <select value={compare} onChange={(e) => C(e.target.value)}>
+              <select value={compare} onChange={(e) => setCompare(e.target.value)}>
                 <option value="">Без сравнения</option>
                 {trained
                   .filter((t) => t.id !== selected.id)
@@ -491,7 +492,8 @@ export function Registry({ runs, task }: { runs: Run[]; task: Task }) {
                 ))}
               </tbody>
             </table>
-            <p>Окно evaluation следует за калибровкой. Итоговый holdout закрыт.</p>
+            {other && <Compare left={selected} right={other} />}
+            <p>Окно evaluation следует за калибровкой. Итоговый holdout открывается отдельно.</p>
             <details>
               <summary>Конфигурация и воспроизводимость</summary>
               <pre>
