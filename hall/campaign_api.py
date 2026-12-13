@@ -13,6 +13,7 @@ from pydantic import Field
 from . import resources, store, worker
 from .campaign import STAGES, Campaign, compact, folder, read_or
 from .config import Strict
+from .adaptive_policy import PROFILES
 
 router = APIRouter(prefix="/api/campaigns")
 
@@ -66,7 +67,8 @@ def detail(job: str):
     from .campaign_trials import candidates
 
     bench = state.get("benchmark", {})
-    if bench and row["state"] in ("running", "paused", "queued"):
+    adaptive = row["config"].get("profile") in PROFILES
+    if not adaptive and bench and row["state"] in ("running", "paused", "queued"):
         cfg = row["config"]
         per = bench.get("by_model", {})
         grid = candidates(cfg)
@@ -104,9 +106,29 @@ def detail(job: str):
         "clock": clock,
         "reports": [s for s in STAGES if s in allowed],
         "frozen": read_or(dest / "freeze.json", None),
-        "holdout_result": read_or(dest / "holdout.json", None),
+        "plan": read_or(dest / "plan.json", None) if adaptive else None,
+        "holdout_result": None if adaptive else read_or(dest / "holdout.json", None),
         "telemetry": read_or(store.STATE / "telemetry.json", {}),
     }
+
+
+@router.get("/{job}/analysis/{fmt}")
+def analysis(job: str, fmt: Literal["json", "csv", "md"]):
+    if job != "5d0e57ad0a044426":
+        raise FileNotFoundError
+    return FileResponse(
+        Path(__file__).resolve().parents[1] / "docs" / "analysis" / f"night-{job}.{fmt}"
+    )
+
+
+@router.get("/{job}/trials/{trial}/{artifact}")
+def trial_artifact(
+    job: str, trial: str, artifact: Literal["preprocess.json", "result.json"]
+):
+    path = folder(job) / "trials" / store.safe_id(trial) / artifact
+    if not path.is_file():
+        raise FileNotFoundError
+    return FileResponse(path)
 
 
 class Extra(Strict):
@@ -118,17 +140,60 @@ def extend(job: str, c: Extra):
     dest = folder(job)
     with FileLock(dest / "management.lock", timeout=5):
         row = record(job)
-        if row["state"] != "paused":
+        adaptive = row["config"].get("profile") in PROFILES
+        progress = read_or(dest / "progress.json", {})
+        finished = (
+            adaptive
+            and row["state"] == "completed"
+            and progress.get("stop_reason") in ("budget_exhausted", "deadline")
+        )
+        if row["state"] != "paused" and not finished:
             raise ValueError("Продление доступно на паузе")
         path = dest / "clock.json"
-        clock = store.read(path)
+        clock = read_or(
+            path,
+            dict(
+                started=row["created"],
+                wall_limit=row["config"]["total_seconds"],
+                limit=row["config"]["compute_seconds"],
+                compute=0.0,
+                download=0.0,
+                retries=0,
+            ),
+        )
         clock["limit"] += c.seconds
         clock["wall_limit"] = (
             max(clock["wall_limit"], time.time() - clock["started"]) + c.seconds
         )
+        if adaptive:
+            prev = clock.get(
+                "deadline", row["created"] + row["config"]["total_seconds"]
+            )
+            clock.setdefault("original_deadline", prev)
+            clock["deadline"] = max(time.time(), prev) + c.seconds
+            clock["wall_limit"] = clock["deadline"] - clock["started"]
+            clock.setdefault("extensions", []).append(
+                dict(
+                    at=time.time(),
+                    previous=prev,
+                    deadline=clock["deadline"],
+                    seconds=c.seconds,
+                )
+            )
         clock["reason"] = None
         store.save(path, clock)
         store.emit(job, "extension", {"seconds": c.seconds, "limit": clock["limit"]})
+        if finished:
+            with store.db() as con:
+                if (
+                    con.execute(
+                        "UPDATE jobs SET state='queued',updated=?,result=NULL WHERE id=? AND state='completed'",
+                        (time.time(), job),
+                    ).rowcount
+                    != 1
+                ):
+                    raise ValueError("Состояние изменилось")
+            return dict(id=job, state="queued")
         return worker.control(job, "resume")
 
 
@@ -160,6 +225,9 @@ class LiveDuration(Strict):
 
 @router.post("/{job}/paper")
 def run_paper(job: str, c: LiveDuration):
+    from .campaign_final import require_final_access
+
+    require_final_access(job)
     if not (folder(job) / "holdout.json").is_file():
         raise ValueError("Сначала завершите оценку зафиксированной модели")
     return {

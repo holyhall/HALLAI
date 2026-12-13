@@ -14,8 +14,27 @@ def model_card(run):
 
 
 def register(run, status, tags, notes):
-    model_card(run)
-    record = dict(status=status, tags=tags, notes=notes, updated=time.time())
+    card = model_card(run)
+    if status == "validated":
+        with store.db() as con:
+            row = con.execute(
+                "SELECT id FROM jobs WHERE kind='holdout' AND state='completed' AND json_extract(config,'$.run')=?",
+                (run,),
+            ).fetchone()
+        if not row or not (store.RUNS / row[0] / "report.json").is_file():
+            raise ValueError("Требуется отдельная завершённая проверка модели")
+        measured = store.read(store.RUNS / row[0] / "report.json")
+        if measured.get("config", {}).get("run") != run or not measured.get("metrics"):
+            raise ValueError("Отсутствуют измеренные метрики проверки")
+    record = dict(
+        snapshot=card["dataset"]["id"],
+        horizons=card["config"]["horizons"],
+        source="holdout/" + row[0] if status == "validated" else "development/" + run,
+        status=status,
+        tags=tags,
+        notes=notes,
+        updated=time.time(),
+    )
     with store.db() as c:
         c.execute(
             "INSERT OR REPLACE INTO meta VALUES(?,?)",

@@ -14,6 +14,15 @@ from .sim import Ledger, dec
 
 class CampaignTrain(Train):
     width: int = Field(64, ge=8, le=704)
+    fold: int = Field(0, ge=0, le=5)
+
+
+class AdaptiveTrain(CampaignTrain):
+    weight_decay: float = Field(0.01, ge=0, le=1)
+    dropout: float = Field(0.1, ge=0, le=0.7)
+    min_delta: float = Field(0.0001, ge=0, le=0.1)
+    leaves: int = Field(15, ge=3, le=63)
+    min_child: int = Field(20, ge=5, le=1000)
 
 
 def candidates(cfg):
@@ -82,6 +91,7 @@ def benchmark(s, m, tick, grid=None, dest=None):
         ]:
             tick()
             try:
+                torch.manual_seed(42)
                 c = config(m, candidate, 42, True, batch)
                 net = Network(c, s.x.shape[1]).to(device)
                 opt = torch.optim.AdamW(net.parameters(), lr=c.lr)
@@ -176,7 +186,7 @@ def benchmark(s, m, tick, grid=None, dest=None):
     }
 
 
-def evaluate(b, ix, pred, cfg, mult):
+def evaluate(b, ix, pred, cfg, mult, tick=lambda: None):
     from functools import lru_cache
 
     scenario = Scenario(
@@ -223,6 +233,8 @@ def evaluate(b, ix, pred, cfg, mult):
     ledger = Ledger(scenario, 60, settlement)
     j = 0
     for i in range(int(ix[0]) + 1, int(ix[-1]) + 7):
+        if i % 1024 == 0:
+            tick()
         t = int(b["time"][i])
         ledger.quote(
             t, float(b["open"][i]), float(b["high"][i - 1]), float(b["low"][i - 1])
@@ -288,15 +300,18 @@ def evaluate(b, ix, pred, cfg, mult):
     }
 
 
-def score(b, s, ix, pred, cfg):
+def score(b, s, ix, pred, cfg, tick=lambda: None):
+    from .trial_metrics import paired_stats
+
     if not np.isfinite(pred).all():
         raise ValueError("Прогноз NaN/Inf")
     actual = np.asarray(s.y[ix, 0], dtype=np.float64)
     mae = float(np.abs(pred - actual).mean())
     zero = float(np.abs(actual).mean())
-    base = evaluate(b, ix, pred, cfg, 1)
-    stress = evaluate(b, ix, pred, cfg, 2)
+    base = evaluate(b, ix, pred, cfg, 1, tick)
+    stress = evaluate(b, ix, pred, cfg, 2, tick)
     return {
+        **paired_stats(actual, pred),
         "rows": len(ix),
         "start": int(b["available_at"][ix[0]]),
         "end": int(b["available_at"][ix[-1]]),
@@ -308,7 +323,28 @@ def score(b, s, ix, pred, cfg):
     }
 
 
-def trial(dest, m, b, s, names, cand, fold, seed, cfg, batch, log, tick):
+def trial(
+    dest,
+    m,
+    b,
+    s,
+    names,
+    cand,
+    fold,
+    seed,
+    cfg,
+    batch,
+    log,
+    tick,
+    *,
+    training=None,
+    phase=None,
+    begin=None,
+    on_eval=None,
+):
+    from . import trial_metrics
+
+    start = time.monotonic()
     import joblib
     from threadpoolctl import threadpool_limits
 
@@ -316,31 +352,65 @@ def trial(dest, m, b, s, names, cand, fold, seed, cfg, batch, log, tick):
 
     dest.mkdir(parents=True, exist_ok=True)
     tag = cand["model"]
-    c = config(
+    c = training or config(
         m,
         cand if tag != "Momentum" else {"model": "Zero"},
         seed,
         cfg["profile"] == "Smoke",
         batch,
     )
-    store.save(
-        dest / "preprocess.json",
-        {
-            "version": cd.FEATURE_VERSION,
-            "snapshot": m["id"],
-            "features": names,
-            "mean": s.mean.tolist(),
-            "scale": s.scale.tolist(),
-            "bounds": s.bounds,
-            "config": c.model_dump(),
-        },
+    c = c.model_copy(update={"fold": fold})
+    scope = phase or ("screening" if fold == 0 else "walk-forward")
+    meta = trial_metrics.context(dest, m, b, s, c, fold, scope)
+    meta["architecture"] = tag
+    if begin:
+        begin(meta)
+
+    def metric(kind, body):
+        log(kind, trial_metrics.event(meta, body))
+
+    prefile = dest / "preprocess.json"
+    legacy_resume = (
+        (dest / "checkpoint.pt").exists()
+        and prefile.exists()
+        and "context" not in store.read(prefile)
     )
+    if legacy_resume:
+        old = store.read(prefile)
+        if {**old["bounds"], "fold_id": fold} != s.bounds or old["snapshot"] != m["id"]:
+            raise ValueError("Несовместимый старый checkpoint")
+        c = CampaignTrain.model_validate(old["config"])
+    else:
+        store.save(
+            prefile,
+            {
+                "version": cd.FEATURE_VERSION,
+                "snapshot": m["id"],
+                "features": names,
+                "context": meta,
+                "mean": s.mean.tolist(),
+                "scale": s.scale.tolist(),
+                "bounds": s.bounds,
+                "config": c.model_dump(),
+            },
+        )
+    if (
+        training is not None
+        and np.max(s.splits["evaluation"]) + cd.FORWARD >= b["split"]
+    ):
+        raise ValueError("Закрытая граница evaluation")
     ix = s.splits["evaluation"]
     info = {}
     if tag.startswith("HALL"):
-        net, info = neural.train_net(c, s, dest, log, tick)
-        pred = neural.predict_net(net, s.x, ix, c.window, batch)[0][0]
+        net, info = neural.train_net(c, s, dest, metric, tick)
+        fitted = time.monotonic()
+        if on_eval:
+            on_eval(meta)
+        pred = neural.predict_net(net, s.x, ix, c.window, batch, tick)[0][0]
     elif tag in ("Zero", "Momentum"):
+        if on_eval:
+            on_eval(meta)
+        fitted = time.monotonic()
         pred = (
             np.zeros(len(ix))
             if tag == "Zero"
@@ -349,21 +419,33 @@ def trial(dest, m, b, s, names, cand, fold, seed, cfg, batch, log, tick):
     else:
         with threadpool_limits(limits=resources.budget().cpu_threads):
             if tag == "Ridge":
-                models = research.linear_fit(s, "Ridge")
+                models = research.linear_fit(s, "Ridge", c.alpha)
             else:
                 from .trees import fit_trees
 
                 models = fit_trees(c, s, threads=resources.budget().cpu_threads)
+            fitted = time.monotonic()
+            if on_eval:
+                on_eval(meta)
             pred = research.linear_predict(models, s.x[ix])[0][0]
             joblib.dump(models, dest / "model.joblib")
+    replay_start = time.monotonic()
+    scored = score(b, s, ix, pred, cfg, tick)
     return dict(
-        **score(b, s, ix, pred, cfg),
+        **scored,
+        context=meta,
+        hyperparameters=c.model_dump(),
+        timings=dict(
+            fit=fitted - start,
+            predict=replay_start - fitted,
+            replay=time.monotonic() - replay_start,
+        ),
         **info,
         model=tag,
         candidate=cand["key"],
         fold=fold,
         seed=seed,
-        scope="screening" if fold == 0 else "walk-forward",
+        scope=scope,
         width=cand.get("width"),
         lr=cand.get("lr"),
     )

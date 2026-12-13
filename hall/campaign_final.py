@@ -10,7 +10,21 @@ from . import futures, store
 from .campaign import folder
 
 
+def require_final_access(job):
+    from .adaptive_policy import PROFILES
+
+    with store.db() as con:
+        row = con.execute(
+            "SELECT config FROM jobs WHERE id=? AND kind='campaign'", (job,)
+        ).fetchone()
+    if row and json.loads(row["config"]).get("profile") in PROFILES:
+        raise ValueError("Финальный holdout закрыт для адаптивного исследования")
+    if (folder(job) / "plan.json").exists():
+        raise ValueError("Финальный holdout закрыт для адаптивного исследования")
+
+
 def freeze(job, candidate):
+    require_final_access(job)
     dest = folder(job)
     with FileLock(dest / "freeze.lock", timeout=10):
         if (dest / "freeze.json").exists():
@@ -59,6 +73,7 @@ def freeze(job, candidate):
 
 
 def request_reveal(job):
+    require_final_access(job)
     frozen = store.read(folder(job) / "freeze.json")
     key = "campaign-holdout-" + frozen["snapshot"]
     child = uuid.uuid4().hex[:16]
@@ -138,6 +153,7 @@ def predictor(frozen, pre, artifact):
 
 
 def reveal(job, boundary):
+    require_final_access(job)
     import numpy as np
 
     from . import campaign_data as cd

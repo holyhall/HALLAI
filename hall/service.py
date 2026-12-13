@@ -395,7 +395,15 @@ def event_rows(job, cursor):
             "SELECT * FROM events WHERE job=? AND seq>? ORDER BY seq LIMIT 1000",
             (job, cursor),
         ).fetchall()
-    return [dict(dict(r), body=json.loads(r["body"])) for r in rows]
+    parsed = [dict(dict(r), body=json.loads(r["body"])) for r in rows]
+    if any(r["kind"] == "epoch" and "trial_id" not in r["body"] for r in parsed):
+        from .campaign import folder, read_or
+        from .trial_metrics import historical_events
+
+        state = read_or(folder(job) / "progress.json", {})
+        if state:
+            historical_events(parsed, state)
+    return parsed
 
 
 @app.get("/api/jobs/{job}/events")
@@ -587,7 +595,15 @@ def registry_state():
 
 
 class Annotation(Strict):
-    status: Literal["candidate", "validated", "archived"] = "candidate"
+    status: Literal[
+        "experimental",
+        "candidate",
+        "validated",
+        "archived",
+        "rejected",
+        "baseline",
+        "frozen",
+    ] = "candidate"
     tags: list[str] = Field(default_factory=list, max_length=10)
     notes: str = Field("", max_length=2000)
 

@@ -35,6 +35,49 @@ def exhausted(clock, now):
     return None
 
 
+def expire_waiting():
+    """The absolute deadline also applies to paused campaigns and time in the queue."""
+    import json
+    from .adaptive_policy import PROFILES
+    from .adaptive_report import terminal
+    from filelock import FileLock, Timeout
+
+    with store.db() as con:
+        rows = con.execute(
+            "SELECT id,config,created FROM jobs WHERE kind='campaign' AND state IN ('queued','paused','interrupted')"
+        ).fetchall()
+    for r in rows:
+        cfg = json.loads(r["config"])
+        if cfg.get("profile") not in PROFILES:
+            continue
+        dest = folder(r["id"])
+
+        def deadline():
+            return read_or(dest / "clock.json", {}).get(
+                "deadline", r["created"] + cfg["total_seconds"]
+            )
+
+        if time.time() < deadline():
+            continue
+        dest.mkdir(parents=True, exist_ok=True)
+        try:
+            with FileLock(dest / "management.lock", timeout=0), store.db() as con:
+                con.execute("BEGIN IMMEDIATE")
+                if time.time() < deadline():
+                    continue
+                if con.execute(
+                    "UPDATE jobs SET state='completed',updated=? WHERE id=? AND state IN ('queued','paused','interrupted')",
+                    (time.time(), r["id"]),
+                ).rowcount:
+                    result = terminal(r["id"], cfg, "deadline")
+                    con.execute(
+                        "UPDATE jobs SET result=? WHERE id=?",
+                        (json.dumps(result), r["id"]),
+                    )
+        except Timeout:
+            continue
+
+
 def supervise(job, cfg, log, boundary):
     dest = folder(job)
     dest.mkdir(parents=True, exist_ok=True)
@@ -50,8 +93,26 @@ def supervise(job, cfg, log, boundary):
             "retries": 0,
         },
     )
+    from .adaptive_policy import PROFILES
+    from .adaptive_report import terminal
+
+    adaptive = cfg.get("profile") in PROFILES
+    if adaptive and "deadline" not in clock:
+        with store.db() as con:
+            created = con.execute(
+                "SELECT created FROM jobs WHERE id=?", (job,)
+            ).fetchone()[0]
+        clock.update(
+            started=created,
+            deadline=created + cfg["total_seconds"],
+            original_deadline=created + cfg["total_seconds"],
+            extensions=[],
+        )
+        store.save(file, clock)
     limits = resources.budget()
     while True:
+        if adaptive and time.time() >= clock["deadline"]:
+            return terminal(job, cfg, "deadline")
         (dest / "interrupt.json").unlink(missing_ok=True)
         (dest / "exit.json").unlink(missing_ok=True)
         (dest / "pulse").touch()
@@ -77,7 +138,11 @@ def supervise(job, cfg, log, boundary):
         request = None
         issue = None
         marker = dest / "stage.txt"
-        stage = marker.read_text(encoding="utf-8") if marker.exists() else "download"
+        stage = (
+            marker.read_text(encoding="utf-8")
+            if marker.exists()
+            else ("verify" if adaptive else "download")
+        )
         checkpoint_at = 0
         until = 0
         try:
@@ -99,7 +164,11 @@ def supervise(job, cfg, log, boundary):
                 if request is None:
                     try:
                         boundary()
-                        issue = exhausted(clock, time.time())
+                        issue = (
+                            ("deadline" if time.time() >= clock["deadline"] else None)
+                            if adaptive
+                            else exhausted(clock, time.time())
+                        )
                         if issue:
                             raise Controlled("paused")
                         if time.time() - (dest / "pulse").stat().st_mtime > 240:
@@ -112,6 +181,9 @@ def supervise(job, cfg, log, boundary):
                             for p in [process] + process.children(recursive=True)
                             if p.is_running()
                         )
+                        clock["peak_rss_gib"] = max(
+                            clock.get("peak_rss_gib", 0), rss / 2**30
+                        )
                         if rss > limits.worker_ram_gib * 2**30:
                             issue = "Достигнут предел RAM кампании"
                             raise Controlled("paused")
@@ -119,9 +191,10 @@ def supervise(job, cfg, log, boundary):
                         pass
                     except Controlled as exc:
                         request = str(exc)
+                        issue = issue or exc.reason
                         clock["reason"] = issue or request
                         store.save(dest / "interrupt.json", {"reason": request})
-                        until = now + 18
+                        until = now + (0 if issue == "deadline" else 18)
                 elif now > until:
                     kill_tree(proc)
                     break
@@ -132,6 +205,11 @@ def supervise(job, cfg, log, boundary):
             clock.update(pid=None, updated=time.time())
             store.save(file, clock)
         if request:
+            if adaptive:
+                if issue == "deadline":
+                    return terminal(job, cfg, "deadline")
+                terminal(job, cfg, ("safety_stop" if issue else request), issue)
+                raise Controlled(request)
             progress = read_or(dest / "progress.json", {})
             if progress:
                 progress["partial"] = clock["reason"]
@@ -139,6 +217,14 @@ def supervise(job, cfg, log, boundary):
             raise Controlled(request)
         outcome = read_or(dest / "exit.json", {})
         if outcome.get("status") == "completed":
+            if adaptive:
+                clock["reason"] = outcome["result"]["reason"]
+                store.save(file, clock)
+                from .adaptive_report import export
+
+                export(
+                    job, store.read(dest / "progress.json"), "report", clock["reason"]
+                )
             return outcome["result"]
         clock["retries"] += 1
         clock["reason"] = (

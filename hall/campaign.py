@@ -42,7 +42,17 @@ MODELS = ("HALL-TCN", "HALL-GRU", "HALL-Transformer")
 
 class Campaign(Strict):
     symbol: Literal["BTCUSDT", "ETHUSDT"] = "BTCUSDT"
-    profile: Literal["Smoke", "Night", "Autonomous 24h", "Custom"] = "Night"
+    profile: Literal[
+        "Smoke",
+        "Night",
+        "Autonomous 24h",
+        "Custom",
+        "Adaptive Smoke",
+        "Night Adaptive",
+        "Adaptive 12h",
+        "Adaptive 24h",
+        "Adaptive Custom",
+    ] = "Night"
     start: date = date(2022, 1, 1)
     end: date | None = None
     compute_seconds: int = Field(21600, ge=30, le=172800)
@@ -55,9 +65,30 @@ class Campaign(Strict):
     delay_s: int = Field(1, ge=1, le=120)
     threshold_bps: float = Field(1, ge=0, le=100)
     large: bool = False
+    fold_count: int = Field(3, ge=3, le=5)
+    max_trials: int = Field(80, ge=4, le=160)
+    reserve_fraction: float = Field(0.09, ge=0.05, le=0.10)
 
     @model_validator(mode="after")
     def limits(self):
+        from .adaptive_policy import PROFILES
+
+        if self.profile in PROFILES:
+            if (
+                self.symbol != "BTCUSDT"
+                or self.start != date(2022, 1, 1)
+                or self.end not in (None, date(2026, 12, 12))
+                or self.large
+            ):
+                raise ValueError(
+                    "Adaptive использует закреплённый многолетний снимок BTCUSDT и проверенные размеры моделей"
+                )
+            self.end = date(2026, 12, 12)
+            self.compute_seconds = PROFILES[self.profile] or self.compute_seconds
+            if self.total_seconds not in (None, self.compute_seconds):
+                raise ValueError("Один wall deadline для Adaptive")
+            self.total_seconds = self.compute_seconds
+            return self
         yesterday = datetime.now(UTC).date() - timedelta(days=1)
         if self.end is None:
             self.end = (
@@ -285,6 +316,12 @@ class Halt(Exception):
 
 
 def execute(job, cfg):
+    from .adaptive_policy import PROFILES
+
+    if cfg["profile"] in PROFILES:
+        from .adaptive import execute_adaptive
+
+        return execute_adaptive(job, cfg)
     from . import campaign_data as cd
     from . import campaign_trials as ct
     from . import futures

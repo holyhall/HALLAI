@@ -1,0 +1,343 @@
+"""Finite hypothesis space and deterministic resource allocation on development only."""
+
+from .trial_metrics import fingerprint
+
+SNAPSHOT = "16ee01caa6e05f67ad8cd44f"
+SEALED_AT = 1773701280
+PROFILES = {
+    "Night Adaptive": 21600,
+    "Adaptive Smoke": 1800,
+    "Adaptive 12h": 43200,
+    "Adaptive 24h": 86400,
+    "Adaptive Custom": None,
+}
+VERSION = "adaptive-mae/1"
+BASELINES = ("Zero", "Momentum", "Ridge", "LightGBM")
+REFINEMENTS = {
+    "volume": "Расширить равномерное покрытие train при прежнем лимите эпох",
+    "recent": "Сравнить недавнюю историю с распределённой выборкой",
+    "no-derivatives": "Проверить вклад funding, mark, index и OI",
+    "no-multiframe": "Проверить вклад закрытых старших интервалов",
+    "no-volatility": "Проверить вклад признаков диапазона и волатильности",
+    "no-price": "Проверить вклад минутных OHLCV и доходностей",
+    "learning-rate": "Проверить меньший шаг AdamW при одинаковом числе окон и эпох",
+    "regularization": "Проверить регуляризацию модели",
+    "lookback": "Увеличить последовательность с 32 до 64 минут",
+    "longer": "Проверить устойчивость при большем объёме и длительности обучения",
+}
+BASE = {
+    "Zero": ("Zero", 0, 0.0),
+    "Momentum": ("Momentum", 0, 0.0),
+    "Ridge": ("Ridge", 0, 0.0),
+    "LightGBM": ("LightGBM", 0, 0.0),
+    "GRU96": ("HALL-GRU", 96, 1 / 3000),
+    "Transformer80": ("HALL-Transformer", 80, 0.0006),
+    "TCN64": ("HALL-TCN", 64, 0.001),
+    "TCN144": ("HALL-TCN", 144, 0.0006),
+    "TCN200": ("HALL-TCN", 200, 0.0004),
+}
+
+
+def design(cfg, code, audit):
+    short = cfg["profile"] == "Adaptive Smoke" or (
+        cfg["profile"] == "Adaptive Custom" and cfg["compute_seconds"] <= 1800
+    )
+    families = [
+        k for k, (m, _, _) in BASE.items() if m in cfg["models"] or m in BASELINES
+    ]
+    prior = audit["summary"]
+
+    def prior_skill(k):
+        tag = BASE[k][0]
+        return max(
+            (v["mean"] for n, v in prior.items() if n.startswith(tag)), default=-1
+        )
+
+    families = sorted(
+        families,
+        key=lambda k: (k not in BASELINES, -prior_skill(k), list(BASE).index(k)),
+    )
+    return {
+        "version": VERSION,
+        "snapshot": SNAPSHOT,
+        "sealed_at": SEALED_AT,
+        "code": code,
+        "short": short,
+        "families": families,
+        "horizon": 300,
+        "objective": "paired MAE skill vs Zero",
+        "seeds": [42, 137, 271],
+        "confirm_folds": list(range(1, cfg["fold_count"] + 1)),
+        "limits": [1024, 4096, 8192, 16384]
+        if short
+        else [49152, 196608, 491520, 1048576],
+        "epochs": [3, 6, 12, 20] if short else [6, 16, 30, 50],
+        "inner": [256, 1024] if short else [4096, 16384],
+        "outer": [512, 2048] if short else [32768, 65536],
+        "max_trials": cfg["max_trials"],
+        "reserve_fraction": cfg["reserve_fraction"],
+        "search_space": REFINEMENTS,
+        "prior_campaign": audit["campaign"],
+        "prior_skill": {k: prior_skill(k) for k in families},
+        "policy": "До трёх разных семейств проходят первый отбор. Порог перспективности skill >= -2% или верхняя граница парного CI >= 0. При близости 0,1 п.п. предпочтительна меньшая стоимость. В подтверждение проходят до двух конфигураций с общей максимальной завершённой fidelity. Резерв используется для подтверждения и отчёта. Ранги сравниваются внутри одного протокола и fidelity.",
+        "primary_baseline": "Zero",
+        "finance_baseline": "no-trade",
+        "secondary": ["RMSE", "direction ±1 bps", "net", "stress_net"],
+        "max_evaluation_requests": cfg["max_trials"] * 2,
+        "prior_verdict": "Преимущество не подтверждено",
+    }
+
+
+def spec(
+    plan,
+    family,
+    variant="base",
+    level=0,
+    fold=0,
+    seed=42,
+    phase="screening",
+    parent=None,
+):
+    model, width, lr = BASE[family]
+    epochs = plan["epochs"][level]
+    if variant == "volume" and level == 1:
+        epochs = plan["epochs"][0]
+    features = variant if variant.startswith("no-") else "all"
+    config = {
+        "family": family,
+        "model": model,
+        "width": width or 64,
+        "lr": lr * 0.4 if variant == "learning-rate" else lr or 0.001,
+        "window": 64 if variant == "lookback" else 32,
+        "weight_decay": 0.05 if variant == "regularization" else 0.01,
+        "dropout": 0.2 if variant == "regularization" else 0.1,
+        "leaves": 7 if variant == "regularization" else 15,
+        "min_child": 150 if variant == "regularization" else 20,
+        "alpha": 100 if variant == "regularization" else 10,
+        "features": features,
+        "recent": variant == "recent",
+        "cap": plan["limits"][level],
+        "epochs": epochs,
+        "fold": fold,
+        "seed": seed,
+        "variant": variant,
+        "level": level,
+        "phase": phase,
+    }
+    identity = fingerprint(
+        [
+            plan["version"],
+            plan["code"],
+            plan["snapshot"],
+            plan["confirm_folds"],
+            plan["short"],
+            plan["inner"],
+            plan["outer"],
+            {k: v for k, v in config.items() if k not in ("phase", "level", "variant")},
+        ]
+    )
+    return dict(
+        **config,
+        id=identity,
+        parent=parent,
+        candidate=family + "/" + variant,
+        hypothesis=REFINEMENTS.get(
+            variant, "Сравнить " + family + " с Zero на согласованном блоке"
+        ),
+    )
+
+
+def eligible(row):
+    return row["skill"] is not None and (
+        row["skill"] >= -0.02 or (row.get("skill_ci") or [-1, -1])[1] >= 0
+    )
+
+
+def rank(rows, different_family=False):
+    ranked = sorted(
+        (r for r in rows if r.get("skill") is not None),
+        key=lambda r: (-round(r["skill"] * 1000), r["seconds"], r["task"]),
+    )
+    out = []
+    seen = set()
+    for r in ranked:
+        key = r["spec"]["family"] if different_family else r["candidate"]
+        if key not in seen:
+            seen.add(key)
+            out.append(r)
+    return out
+
+
+def proposal(plan, rows, attempted, remaining, estimate, accesses=0):
+    """Select one admissible child. Failed and pruned tasks remain consumed."""
+    if (
+        len(attempted) >= plan["max_trials"]
+        or accesses >= plan["max_evaluation_requests"]
+    ):
+        return None, "trial_limit"
+    if remaining <= 0:
+        return None, "budget_exhausted"
+    selected = [
+        r
+        for r in rows
+        if r["fold"] == 0 and r["spec"]["family"] not in ("Zero", "Momentum")
+    ]
+    screened = rank(
+        [r for r in selected if r["spec"]["phase"] == "screening" and eligible(r)], True
+    )[:3]
+    stages = []
+
+    def add(s, reason, evidence=None):
+        stages.append((s, reason, evidence))
+
+    for k in plan["families"]:
+        add(
+            spec(plan, k),
+            "Исходная проверка из ограниченного пространства",
+            plan["prior_skill"][k],
+        )
+    # Each variation has a measured same-family parent. Volume is measured separately.
+    for variant in [
+        "volume",
+        "recent",
+        "regularization",
+        "learning-rate",
+        "no-derivatives",
+        "no-multiframe",
+        "no-volatility",
+        "no-price",
+        "lookback",
+    ]:
+        for r in screened:
+            k = r["spec"]["family"]
+            if variant in ("lookback", "learning-rate") and not BASE[k][0].startswith(
+                "HALL"
+            ):
+                continue
+            add(
+                spec(
+                    plan,
+                    k,
+                    variant,
+                    int(variant == "volume"),
+                    phase="refinement",
+                    parent=r["task"],
+                ),
+                REFINEMENTS[variant],
+                r["skill"],
+            )
+    variants = [
+        r for r in selected if r["spec"]["phase"] == "refinement" and eligible(r)
+    ]
+    # Only refine variants that held their family's baseline within the paired uncertainty.
+    bases = {r["spec"]["family"]: r for r in screened}
+    supported = [
+        r
+        for r in variants
+        if r["skill"] >= bases.get(r["spec"]["family"], r)["skill"] - 0.002
+    ]
+    for r in rank(supported, True)[:2]:
+        add(
+            spec(
+                plan,
+                r["spec"]["family"],
+                r["spec"]["variant"],
+                2,
+                phase="scale",
+                parent=r["task"],
+            ),
+            "Проверка роста train на перспективной ветви",
+            r["skill"],
+        )
+    for r in [r for r in selected if r["spec"]["phase"] == "scale" and r["skill"] > 0]:
+        add(
+            spec(
+                plan,
+                r["spec"]["family"],
+                r["spec"]["variant"],
+                3,
+                phase="scale-final",
+                parent=r["task"],
+            ),
+            "Положительный skill при увеличении train; проверить следующий объём",
+            r["skill"],
+        )
+    # Freeze finalists once confirmation has started; no outer score influences selection.
+    evidence = [r for r in selected if eligible(r)]
+    advanced = [r for r in evidence if r["spec"]["phase"] in ("scale", "scale-final")]
+    pool = advanced or supported or evidence
+    if pool:
+        level = max(r["spec"]["level"] for r in pool)
+        finalists = rank([r for r in pool if r["spec"]["level"] == level], True)[:2]
+    else:
+        finalists = []
+    confirmation = []
+    for f in plan["confirm_folds"]:
+        for k in BASELINES:
+            confirmation.append(
+                (
+                    spec(plan, k, fold=f, phase="confirmation"),
+                    "Опорная модель на расширенном внешнем окне",
+                    None,
+                )
+            )
+    for seed in plan["seeds"]:
+        for f in plan["confirm_folds"]:
+            for r in finalists:
+                s = r["spec"]
+                if s["family"] in BASELINES and (
+                    seed != 42 or (s["level"] == 0 and s["variant"] == "base")
+                ):
+                    continue
+                confirmation.append(
+                    (
+                        spec(
+                            plan,
+                            s["family"],
+                            s["variant"],
+                            s["level"],
+                            f,
+                            seed,
+                            "confirmation",
+                            r["task"],
+                        ),
+                        "Проверка замороженного кандидата на отдельном фолде и seed",
+                        r["skill"],
+                    )
+                )
+    budget = plan["wall_seconds"]
+    in_confirm = any(r["spec"]["phase"] == "confirmation" for r in rows) or any(
+        s["id"] in attempted for s, _, _ in confirmation
+    )
+    reserve = budget * plan["reserve_fraction"]
+    reserve_report = min(60, max(4, budget * 0.012))
+    declined = False
+    for s, why, ev in ([] if in_confirm else stages) + confirmation:
+        if s["id"] in attempted:
+            continue
+        if (
+            s["phase"] == "confirmation"
+            and not selected
+            and not all(spec(plan, k)["id"] in attempted for k in plan["families"])
+        ):
+            continue
+        lo, hi = estimate(s)
+        runway = remaining - (
+            reserve_report if s["phase"] == "confirmation" else reserve
+        )
+        if hi > runway:
+            declined = True
+            continue
+        return {
+            "spec": s,
+            "reason": why,
+            "evidence_skill": ev,
+            "estimate": [lo, hi],
+            "remaining": remaining,
+        }, "selected"
+    return (
+        None,
+        "budget_exhausted"
+        if declined or remaining < reserve_report
+        else "exhausted_search_space",
+    )

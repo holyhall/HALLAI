@@ -15,14 +15,14 @@ from .research import FEATURES
 
 
 class Residual(nn.Module):
-    def __init__(self, width, dilation):
+    def __init__(self, width, dilation, dropout=0.10):
         super().__init__()
         self.padding = 2 * dilation
         self.layers = nn.ModuleList(
             nn.Conv1d(width, width, 3, dilation=dilation) for _ in range(2)
         )
         self.norms = nn.ModuleList(nn.LayerNorm(width) for _ in range(2))
-        self.drop = nn.Dropout(0.10)
+        self.drop = nn.Dropout(dropout)
 
     def forward(self, x):
         residual = x
@@ -35,6 +35,7 @@ class Residual(nn.Module):
 class Network(nn.Module):
     def __init__(self, c, input_features=None):
         super().__init__()
+        dropout = getattr(c, "dropout", 0.1)
         self.kind = c.model
         self.count = len(c.horizons)
         from .cross import COLUMNS
@@ -44,12 +45,14 @@ class Network(nn.Module):
             c.width,
         )
         if c.model == "HALL-TCN":
-            self.core = nn.Sequential(*(Residual(c.width, 2**i) for i in range(4)))
+            self.core = nn.Sequential(
+                *(Residual(c.width, 2**i, dropout) for i in range(4))
+            )
         elif c.model == "HALL-GRU":
-            self.core = nn.GRU(c.width, c.width, 2, batch_first=True, dropout=0.1)
+            self.core = nn.GRU(c.width, c.width, 2, batch_first=True, dropout=dropout)
         else:
             layer = nn.TransformerEncoderLayer(
-                c.width, 4, c.width * 2, 0.1, batch_first=True, activation="gelu"
+                c.width, 4, c.width * 2, dropout, batch_first=True, activation="gelu"
             )
             self.pos = nn.Parameter(torch.zeros(1, c.window, c.width))
             nn.init.normal_(self.pos, std=0.02)
@@ -94,25 +97,32 @@ class Windows(Dataset):
         return x if self.y is None else (x, self.y[i])
 
 
-def objective(out, y):
+def loss_parts(out, y):
     p, cls, q = out
     label = (y > 1).long() + (y >= -1).long()
     target = y / 10
     err = target[:, :, None] - q
     taus = y.new_tensor([0.1, 0.5, 0.9])
     return (
-        F.huber_loss(p, target)
-        + 0.5 * F.cross_entropy(cls.flatten(0, 1), label.flatten())
-        + torch.maximum(taus * err, (taus - 1) * err).mean()
+        F.huber_loss(p, target),
+        0.5 * F.cross_entropy(cls.flatten(0, 1), label.flatten()),
+        torch.maximum(taus * err, (taus - 1) * err).mean(),
     )
 
 
-def predict_net(model, x, indices, window, batch):
+def objective(out, y):
+    h, c, q = loss_parts(out, y)
+    return h + c + q
+
+
+def predict_net(model, x, indices, window, batch, boundary=None):
     model.eval()
     device = next(model.parameters()).device
     parts = [[], [], []]
     with torch.inference_mode():
         for xb in DataLoader(Windows(x, indices, window), batch_size=batch):
+            if boundary:
+                boundary()
             for dest, v in zip(parts, model(xb.to(device))):
                 dest.append(v.cpu().numpy())
     p, logits, q = (np.concatenate(a) for a in parts)
@@ -146,7 +156,9 @@ def train_net(c, s, dest, log, boundary):
         torch.backends.cudnn.benchmark = False
         torch.backends.cudnn.deterministic = True
     model = Network(c, s.x.shape[1]).to(device)
-    opt = torch.optim.AdamW(model.parameters(), lr=c.lr)
+    opt = torch.optim.AdamW(
+        model.parameters(), lr=c.lr, weight_decay=getattr(c, "weight_decay", 0.01)
+    )
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=c.epochs)
     scaler = torch.amp.GradScaler("cuda", enabled=not cpu, init_scale=512.0)
     key = hashlib.sha256(
@@ -273,11 +285,21 @@ def train_net(c, s, dest, log, boundary):
             model.eval()
             with torch.inference_mode():
                 valid = 0.0
+                components = torch.zeros(3, device=device)
                 sums = torch.zeros(3, len(c.horizons), device=device)
                 for x, y in DataLoader(val, batch_size=batch):
                     y = y.to(device)
                     out = model(x.to(device))
-                    valid += objective(out, y).item() * len(x) / len(val)
+                    h, cl, q = loss_parts(out, y)
+                    valid += (h + cl + q).item() * len(x) / len(val)
+                    components += torch.stack([h, cl, q]) * len(x) / len(val)
+                    if time.monotonic() - last_check >= 2:
+                        try:
+                            boundary()
+                        except Exception:
+                            checkpoint(path, snapshot())
+                            raise
+                        last_check = time.monotonic()
                     label = (y > 1).long() + (y >= -1).long()
                     prob = out[1].softmax(-1)
                     sums[0] += (out[0] * 10 - y).abs().sum(0)
@@ -305,11 +327,11 @@ def train_net(c, s, dest, log, boundary):
         sched.step()
         epoch += 1
         cursor, partial_loss = 0, 0.0
+        improved = valid < best - getattr(c, "min_delta", 0.0)
         if valid < best:
-            best, stale = valid, 0
+            best = valid
             checkpoint(dest / "weights.pt", model.state_dict())
-        else:
-            stale += 1
+        stale = 0 if improved else stale + 1
         duration = time.monotonic() - ts
         elapsed += duration
         checkpoint(path, snapshot())
@@ -321,6 +343,15 @@ def train_net(c, s, dest, log, boundary):
                 step=step,
                 train_loss=train_sum / len(train),
                 validation_loss=valid,
+                loss_components=dict(
+                    zip(
+                        ("huber", "classification_weighted", "quantile"),
+                        components.cpu().tolist(),
+                        strict=True,
+                    )
+                ),
+                optimizer_steps_s=(len(train) / c.batch) / duration,
+                best_validation_loss=best,
                 lr=lr,
                 gradient_norm=float(norm),
                 samples_s=len(train) / duration,

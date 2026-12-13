@@ -15,7 +15,9 @@ STOP = threading.Event()
 
 
 class Controlled(Exception):
-    pass
+    def __init__(self, state, reason=None):
+        super().__init__(state)
+        self.reason = reason
 
 
 def control(job, action):
@@ -33,12 +35,25 @@ def control(job, action):
     }
     with store.db() as c:
         c.execute("BEGIN IMMEDIATE")
-        row = c.execute("SELECT state,kind FROM jobs WHERE id=?", (job,)).fetchone()
+        row = c.execute(
+            "SELECT state,kind,config,created FROM jobs WHERE id=?", (job,)
+        ).fetchone()
         if row is None:
             raise KeyError("Задача не найдена")
         state = transitions.get(action, {}).get(row[0])
         if not state:
             raise ValueError("Действие недоступно в текущем состоянии")
+        from .adaptive_policy import PROFILES
+        from .campaign import folder, read_or
+
+        cfg = json.loads(row["config"])
+        adaptive = row["kind"] == "campaign" and cfg.get("profile") in PROFILES
+        if adaptive and state == "queued":
+            deadline = read_or(folder(job) / "clock.json", {}).get(
+                "deadline", row["created"] + cfg["total_seconds"]
+            )
+            if time.time() >= deadline:
+                raise ValueError("Срок истёк. Продлите бюджет явно.")
         if action == "retry" and row["kind"] == "campaign":
             (store.STATE / "campaigns" / job / "emergency").unlink(missing_ok=True)
             c.execute("DELETE FROM meta WHERE key=?", ("recoveries-" + job,))
@@ -46,6 +61,10 @@ def control(job, action):
             "UPDATE jobs SET state=?,updated=?,error=NULL WHERE id=?",
             (state, time.time(), job),
         )
+    if adaptive and state in ("paused", "cancelled"):
+        from .adaptive_report import terminal
+
+        terminal(job, cfg, state)
     store.emit(job, "control", {"action": action, "state": state})
     return {"id": job, "state": state}
 
@@ -96,10 +115,27 @@ def recover():
                     row["id"],
                 ),
             )
+        interrupted_reports = c.execute(
+            "SELECT id,config,state FROM jobs WHERE kind='campaign' AND (state='cancelling' OR (state='failed' AND error='Превышен лимит восстановления worker'))"
+        ).fetchall()
         c.execute(
             "UPDATE jobs SET state=CASE state WHEN 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, updated=? WHERE state IN ('running','pausing','cancelling')",
             (time.time(),),
         )
+
+    from .adaptive_policy import PROFILES
+    from .adaptive_report import terminal
+    from .campaign import folder, read_or
+
+    for r in interrupted_reports:
+        cfg = json.loads(r["config"])
+        reason = "cancelled" if r["state"] == "cancelling" else "failed"
+        if (
+            cfg.get("profile") in PROFILES
+            and read_or(folder(r["id"]) / "progress.json", {}).get("stop_reason")
+            != reason
+        ):
+            terminal(r["id"], cfg, reason, "Восстановление после прерывания worker")
 
 
 def claim():
@@ -207,7 +243,7 @@ def run_one(row):
                 limit_reason = "Температура GPU"
         if limit_reason:
             log("resource_pause", {"reason": limit_reason})
-            raise Controlled("paused")
+            raise Controlled("paused", limit_reason)
 
     try:
         log("start", {"kind": row["kind"]})
@@ -229,6 +265,30 @@ def run_one(row):
         )
     with store.db() as c:
         final = c.execute("SELECT state FROM jobs WHERE id=?", (job,)).fetchone()[0]
+    cfg = json.loads(row["config"])
+    if row["kind"] == "campaign" and final in (
+        "failed",
+        "paused",
+        "cancelled",
+        "interrupted",
+    ):
+        from .adaptive_policy import PROFILES
+        from .adaptive_report import terminal
+        from .campaign import read_or, folder
+
+        if cfg.get("profile") in PROFILES and (
+            final == "failed"
+            or read_or(folder(job) / "progress.json", {}).get("stop_reason")
+            not in (final, "safety_stop")
+        ):
+            terminal(
+                job,
+                cfg,
+                "safety_stop"
+                if isinstance(error, str) and error.startswith("OSError")
+                else final,
+                error,
+            )
     log("finish", {"state": final})
 
 
@@ -248,6 +308,9 @@ def main():
             while not STOP.is_set():
                 if time.monotonic() - last > 5:
                     try:
+                        from .campaign_worker import expire_waiting
+
+                        expire_waiting()
                         store.save(store.STATE / "telemetry.json", resources.record())
                     except (OSError, ValueError):
                         traceback.print_exc()

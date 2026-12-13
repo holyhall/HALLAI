@@ -20,6 +20,8 @@ def checked_hash(path, mtime_ns, size):
 
 
 def series(m, kind, cutoff, columns):
+    if cutoff > m.get("research_until", cutoff):
+        raise ValueError("Доступ за закрытую границу запрещён")
     tables = []
     for part in m["parts"]:
         if part["kind"] != kind or part["last"] < m["first"] or part["first"] >= cutoff:
@@ -104,6 +106,10 @@ def build(m, holdout=False):
     split = int(len(all_t) * 0.85)
     cutoff = int(all_t[split])
     end = int(all_t[-1]) + 60 if holdout else cutoff
+    return build_period(m, end, split, cutoff)
+
+
+def build_period(m, end, split, cutoff):
     b = series(
         m,
         "klines",
@@ -125,11 +131,11 @@ def build(m, holdout=False):
     return b, x, y, names
 
 
-def indices(t, left, right, cap, contiguous):
-    i = np.arange(left + WINDOW + research.WARMUP, right - FORWARD)
+def indices(t, left, right, cap, contiguous, window=WINDOW):
+    i = np.arange(left + window + research.WARMUP, right - FORWARD)
     i = i[
-        t[i + FORWARD] - t[i - WINDOW - research.WARMUP]
-        == (WINDOW + research.WARMUP + FORWARD) * 60
+        t[i + FORWARD] - t[i - window - research.WARMUP]
+        == (window + research.WARMUP + FORWARD) * 60
     ]
     if len(i) < 16:
         raise ValueError("Недостаточно непрерывных баров для фолда")
@@ -143,20 +149,40 @@ def indices(t, left, right, cap, contiguous):
     return i
 
 
-def sample(b, x, y, fold, small=False):
+def sample(
+    b,
+    x,
+    y,
+    fold,
+    small=False,
+    *,
+    train_cap=None,
+    inner_cap=None,
+    outer_cap=None,
+    window=WINDOW,
+    eval_window=WINDOW,
+    recent=False,
+    bounds=None,
+):
     n = b["split"]
     # Screening has its own early development block; every subsequent outer
     # evaluation is later than screening. Early stopping sees only an inner block.
-    left, right = [(0.36, 0.49), (0.49, 0.66), (0.66, 0.83), (0.83, 1.0)][fold]
+    left, right = (bounds or [(0.36, 0.49), (0.49, 0.66), (0.66, 0.83), (0.83, 1.0)])[
+        fold
+    ]
     a, z = int(n * left), int(n * right)
     inner = int(a * 0.82)
     t = b["time"]
-    tr = indices(t, 0, inner, 256 if small else 49152, False)
-    va = indices(t, inner, a, 128 if small else 4096, True)
-    ev = indices(t, a, z, 512 if small else 32768, True)
+    cap = train_cap or (256 if small else 49152)
+    tr = indices(t, 0, inner, len(t) if recent else cap, False, window)
+    if recent:
+        tr = tr[-cap:]
+    va = indices(t, inner, a, inner_cap or (128 if small else 4096), True, eval_window)
+    ev = indices(t, a, z, outer_cap or (512 if small else 32768), True, eval_window)
     # Statistics use only train rows, fitted once per fold.
-    mean = x[:inner].mean(0, dtype=np.float64).astype("float32")
-    scale = x[:inner].std(0, dtype=np.float64).astype("float32")
+    fit = x[tr[0] - window + 1 : inner] if recent else x[:inner]
+    mean = fit.mean(0, dtype=np.float64).astype("float32")
+    scale = fit.std(0, dtype=np.float64).astype("float32")
     scale[scale < 1e-6] = 1
     normalized = np.clip((x - mean) / scale, -12, 12)
     return research.Sample(
@@ -167,6 +193,7 @@ def sample(b, x, y, fold, small=False):
         scale,
         [5],
         {
+            "fold_id": fold,
             "train": [0, inner],
             "inner": [inner, a],
             "evaluation": [a, z],
