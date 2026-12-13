@@ -37,7 +37,7 @@ def market_view(short, until=policy.SEALED_AT):
         or store.digest(json.dumps(original, sort_keys=True).encode())[:24]
         != policy.SNAPSHOT
     ):
-        raise ValueError("Нарушена идентичность закреплённого снимка")
+        raise cd.DataIntegrityError("Нарушена идентичность закреплённого снимка")
     end = min(until, m["first"] + 30 * 86400) if short else until
     view = {
         **m,
@@ -47,7 +47,7 @@ def market_view(short, until=policy.SEALED_AT):
     n = len(cd.series(view, "klines", end, ["time"])["time"])
     b, x, y, names = cd.build_period(view, end, n, end)
     if len(x) != n or b["time"][-1] >= end:
-        raise ValueError("Нарушена граница development")
+        raise cd.DataIntegrityError("Нарушена граница development")
     return view, b, x, y, names
 
 
@@ -288,6 +288,7 @@ def execute_adaptive(job, cfg):
                 tick,
                 configs,
                 dest,
+                adaptive=True,
             )
             save()
         bench = state["benchmark"]
@@ -555,5 +556,7 @@ def execute_adaptive(job, cfg):
             state.update(active=None, pending=None, live={}, queue=[])
             save()
             adaptive_report.export(job, state, display)
+    except (OSError, MemoryError, cd.DataIntegrityError) as exc:
+        return adaptive_report.terminal(job, cfg, "safety_stop", str(exc))
     except Deadline:
         return adaptive_report.terminal(job, cfg, "deadline")

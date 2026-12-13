@@ -206,6 +206,89 @@ def test_read_through_atomic_replace(job, monkeypatch):
     assert store.read(path)["stage"] == "screening" and len(calls) == 3
 
 
+@pytest.mark.parametrize("reason", ["temperature", "disk"])
+def test_worker_resource_report(job, monkeypatch, reason):
+    if reason == "temperature":
+        store.save(
+            store.STATE / "telemetry.json", {"gpu_temp_c": 95, "at": time.time()}
+        )
+    else:
+        monkeypatch.setattr(
+            worker.shutil, "disk_usage", lambda _: SimpleNamespace(free=0)
+        )
+    monkeypatch.setattr(
+        worker,
+        "dispatch",
+        lambda *_: pytest.fail("resource limit should stop dispatch"),
+    )
+    worker.run_one(worker.claim())
+    d = detail(job)
+    assert d["stop_reason"] == "safety_stop" and d["reports"] == ["report"]
+    assert d["errors"][-1]["message"] and d["state"] in ("paused", "failed")
+
+
+@pytest.mark.parametrize("model", ["HALL-GRU", "HALL-TCN", "HALL-Transformer"])
+def test_numerical_cuda_resume(job, tmp_path, model):
+    import torch
+
+    from hall import neural, research
+    from hall.campaign_trials import AdaptiveTrain
+
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA отсутствует")
+    rng = np.random.default_rng(42)
+    x = rng.normal(size=(500, 14)).astype("float32")
+    y = rng.normal(size=(500, 1)).astype("float32")
+    data = research.Sample(
+        x,
+        y,
+        {"train": np.arange(40, 184), "validation": np.arange(224, 310)},
+        x.mean(0),
+        x.std(0),
+        [5],
+        {},
+    )
+    cfg = AdaptiveTrain(
+        dataset="fixture",
+        model=model,
+        width=32,
+        device="cuda",
+        horizons=[300],
+        epochs=3,
+        batch=32,
+    )
+    a = tmp_path / "whole"
+    b = tmp_path / "resumed"
+    for dest in (a, b):
+        store.save(dest / "preprocess.json", {"snapshot": "fixture", "fold": 0})
+    neural.train_net(cfg, data, a, lambda *_: None, lambda: None)
+
+    class Pause(Exception):
+        pass
+
+    def pause(kind, body):
+        if kind == "epoch" and body["epoch"] == 1:
+            raise Pause
+
+    with pytest.raises(Pause):
+        neural.train_net(cfg, data, b, pause, lambda: None)
+    neural.train_net(cfg, data, b, lambda *_: None, lambda: None)
+    original = torch.load(a / "checkpoint.pt", map_location="cpu", weights_only=True)
+    resumed = torch.load(b / "checkpoint.pt", map_location="cpu", weights_only=True)
+    assert (
+        original["step"] == resumed["step"] == 15
+        and original["epoch"] == resumed["epoch"] == 3
+    )
+    for k in original["model"]:
+        torch.testing.assert_close(
+            original["model"][k], resumed["model"][k], rtol=1e-5, atol=2e-6
+        )
+    assert (
+        original["scheduler"] == resumed["scheduler"]
+        and original["scaler"] == resumed["scaler"]
+    )
+
+
 def test_full_custom_uses_night_development():
     cfg = Campaign(
         profile="Adaptive Custom", compute_seconds=300, development_scope="full"

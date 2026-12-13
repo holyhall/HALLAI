@@ -60,7 +60,7 @@ def config(m, c, seed, small, batch):
     )
 
 
-def benchmark(s, m, tick, grid=None, dest=None):
+def benchmark(s, m, tick, grid=None, dest=None, *, adaptive=False):
     import torch
 
     from .neural import Network, objective
@@ -93,6 +93,8 @@ def benchmark(s, m, tick, grid=None, dest=None):
             try:
                 torch.manual_seed(42)
                 c = config(m, candidate, 42, True, batch)
+                if adaptive:
+                    c = AdaptiveTrain(**c.model_dump())
                 net = Network(c, s.x.shape[1]).to(device)
                 opt = torch.optim.AdamW(net.parameters(), lr=c.lr)
                 scaler = torch.amp.GradScaler(
@@ -401,12 +403,15 @@ def trial(
         raise ValueError("Закрытая граница evaluation")
     ix = s.splits["evaluation"]
     info = {}
+    logits = quantiles = None
     if tag.startswith("HALL"):
         net, info = neural.train_net(c, s, dest, metric, tick)
         fitted = time.monotonic()
         if on_eval:
             on_eval(meta)
-        pred = neural.predict_net(net, s.x, ix, c.window, batch, tick)[0][0]
+        pred, logits, quantiles = neural.predict_net(
+            net, s.x, ix, c.window, batch, tick
+        )[0]
     elif tag in ("Zero", "Momentum"):
         if on_eval:
             on_eval(meta)
@@ -427,8 +432,20 @@ def trial(
             fitted = time.monotonic()
             if on_eval:
                 on_eval(meta)
-            pred = research.linear_predict(models, s.x[ix])[0][0]
+            pred, logits, quantiles = research.linear_predict(models, s.x[ix])[0]
             joblib.dump(models, dest / "model.joblib")
+    if training is not None and logits is not None:
+        actual = s.y[ix, 0].astype(float)
+        stats = research.metrics(
+            actual, pred, research.softmax(logits.astype(float)), quantiles
+        )
+        err = actual[:, None] - quantiles
+        tau = np.array([0.1, 0.5, 0.9])
+        info["probabilistic"] = {
+            **stats,
+            "pinball": float(np.maximum(tau * err, (tau - 1) * err).mean()),
+            "quantile_coverage": (actual[:, None] <= quantiles).mean(0).tolist(),
+        }
     replay_start = time.monotonic()
     scored = score(b, s, ix, pred, cfg, tick)
     return dict(

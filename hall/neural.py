@@ -32,6 +32,20 @@ class Residual(nn.Module):
         return x + residual
 
 
+class ResearchGRU(nn.Module):
+    """Two recurrent layers with inter-layer dropout driven by the checkpointed torch RNG."""
+
+    def __init__(self, width, dropout):
+        super().__init__()
+        self.first = nn.GRU(width, width, batch_first=True)
+        self.drop = nn.Dropout(dropout)
+        self.second = nn.GRU(width, width, batch_first=True)
+
+    def forward(self, x):
+        hidden, _ = self.first(x)
+        return self.second(self.drop(hidden))
+
+
 class Network(nn.Module):
     def __init__(self, c, input_features=None):
         super().__init__()
@@ -49,7 +63,12 @@ class Network(nn.Module):
                 *(Residual(c.width, 2**i, dropout) for i in range(4))
             )
         elif c.model == "HALL-GRU":
-            self.core = nn.GRU(c.width, c.width, 2, batch_first=True, dropout=dropout)
+            # Archived models retain their original two-layer state_dict layout.
+            self.core = (
+                ResearchGRU(c.width, dropout)
+                if hasattr(c, "dropout")
+                else nn.GRU(c.width, c.width, 2, batch_first=True, dropout=dropout)
+            )
         else:
             layer = nn.TransformerEncoderLayer(
                 c.width, 4, c.width * 2, dropout, batch_first=True, activation="gelu"

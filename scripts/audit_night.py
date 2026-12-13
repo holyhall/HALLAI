@@ -33,8 +33,8 @@ def paired_ci(errors, block, seed=911):
     return np.quantile(totals / n, [0.025, 0.975]).tolist()
 
 
-def main():
-    dest = store.ROOT / "docs/analysis"
+def main(dest=None):
+    dest = dest or store.ROOT / "docs/analysis"
     dest.mkdir(parents=True, exist_ok=True)
     old = store.STATE / "campaigns" / NIGHT
     st = store.read(old / "progress.json")
@@ -62,7 +62,14 @@ def main():
             "select created,updated from jobs where id=?", (NIGHT,)
         ).fetchone()
     torch.set_num_threads(4)
-    b, x, y, names = cd.build(m)
+    cutoff = st["holdout_start"]
+    view = {
+        **m,
+        "research_until": cutoff,
+        "parts": [p for p in m["parts"] if p["first"] < cutoff],
+    }
+    n = len(cd.series(view, "klines", cutoff, ["time"])["time"])
+    b, x, y, names = cd.build_period(view, cutoff, n, cutoff)
     assert (
         b["time"][-1] + 60 == st["holdout_start"]
         and not (old / "holdout.json").exists()
@@ -91,7 +98,7 @@ def main():
                 "inner_n": len(va),
                 "outer_n": len(ix),
                 "outer_timestamp_sha": store.digest(b["available_at"][ix].tobytes()),
-                "bounds": s.bounds,
+                "bounds": {k: v for k, v in s.bounds.items() if k != "fold_id"},
             }
         )
         target = s.y[ix, 0].astype(float)
@@ -102,7 +109,9 @@ def main():
             folder = old / "trials" / task
             pre = store.read(folder / "preprocess.json")
             c = ct.CampaignTrain.model_validate(pre["config"])
-            assert pre["bounds"] == s.bounds and pre["features"] == names
+            assert {**pre["bounds"], "fold_id": f} == s.bounds and pre[
+                "features"
+            ] == names
             rec = st["tasks"][task]
             log = [
                 dict(seq=q, at=t, **v)
@@ -373,4 +382,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path)
+    main(parser.parse_args().output_dir)

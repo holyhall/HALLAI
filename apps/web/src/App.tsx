@@ -255,8 +255,7 @@ function App() {
               <div>
                 <b>{m.symbol.replace(/USDT$/, ' / USDT')}</b>
                 <small>
-                  {source(m.source)}
-                  {m.source === 'binance' ? ' · Spot' : ''} · {date(m.start, true)} UTC
+                  {source(m.source)}· {date(m.start, true)} UTC
                 </small>
               </div>
             </div>

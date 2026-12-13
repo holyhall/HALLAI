@@ -225,6 +225,8 @@ def supervise(job, cfg, log, boundary):
                 export(
                     job, store.read(dest / "progress.json"), "report", clock["reason"]
                 )
+            if adaptive and clock["reason"] == "safety_stop":
+                raise Controlled("paused")
             return outcome["result"]
         clock["retries"] += 1
         clock["reason"] = (

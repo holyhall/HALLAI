@@ -1,0 +1,155 @@
+{
+  "id": "68d42461220644cb",
+  "reason": "exhausted_search_space",
+  "results": 51,
+  "decisions": 51,
+  "example": {
+    "spec": {
+      "family": "Transformer80",
+      "model": "HALL-Transformer",
+      "width": 80,
+      "lr": 0.0006,
+      "window": 32,
+      "weight_decay": 0.01,
+      "dropout": 0.1,
+      "leaves": 15,
+      "min_child": 20,
+      "alpha": 10,
+      "features": "all",
+      "recent": false,
+      "cap": 4096,
+      "epochs": 3,
+      "fold": 0,
+      "seed": 42,
+      "variant": "volume",
+      "level": 1,
+      "phase": "refinement",
+      "id": "aa5b638d80d2310924273696",
+      "parent": "30cf4cb2d6fbe3b6ea622848",
+      "candidate": "Transformer80/volume",
+      "hypothesis": "Расширить равномерное покрытие train при прежнем лимите эпох"
+    },
+    "reason": "Расширить равномерное покрытие train при прежнем лимите эпох",
+    "evidence_skill": 0.0056106444405099095,
+    "screened_in": [
+      "30cf4cb2d6fbe3b6ea622848",
+      "05476b36ef24a302ab93ed4e",
+      "503d7c2c0bb874820a006f7c"
+    ],
+    "finalists": [],
+    "estimate": [
+      2.5539465400019252,
+      8.14179290000393
+    ],
+    "remaining": 305.70853440181236,
+    "number": 10,
+    "at": 1797173865.9065728,
+    "objective": "paired MAE skill vs Zero"
+  },
+  "old_worker": 3748,
+  "new_worker": 17712,
+  "restored_trial": "2a0250571dae019c77e03daa",
+  "checkpoint_step": 8,
+  "browser_closed": 1797173817.1973324,
+  "browser_errors": [],
+  "clock": {
+    "started": 1797173811.6129155,
+    "compute": 200.6557123000057,
+    "download": 0.0,
+    "limit": 360,
+    "wall_limit": 360,
+    "retries": 0,
+    "deadline": 1797174171.6129155,
+    "original_deadline": 1797174171.6129155,
+    "extensions": [],
+    "pid": null,
+    "reason": "exhausted_search_space",
+    "peak_rss_gib": 1.9924545288085938,
+    "updated": 1797174023.2534869
+  },
+  "coverage": {
+    "rows": 43200,
+    "first": 1640995200,
+    "last": 1643587140,
+    "missing_minutes": 0,
+    "archives": 34,
+    "unpublished_tail_minutes": 0,
+    "attribution": "Binance Vision · CC BY-NC-SA 4.0",
+    "source_rows": 2602080,
+    "feature_availability": {
+      "valid_5m": 0.9999074339866638,
+      "valid_15m": 0.9996759295463562,
+      "valid_60m": 0.9986342787742615,
+      "markPriceKlines_valid": 1.0,
+      "indexPriceKlines_valid": 1.0,
+      "fundingRate_valid": 1.0,
+      "metrics_valid": 0.9999074339866638
+    }
+  },
+  "holdout": "locked",
+  "verdict": "Преимущество не подтверждено",
+  "reports": [
+    "verify",
+    "preprocess",
+    "benchmark",
+    "baseline",
+    "screening",
+    "walk-forward",
+    "report"
+  ],
+  "code": "64377b35dfab81dff6431c881f816e34865c90a7",
+  "epochs": 90,
+  "epochs_after_browser_close": 90,
+  "restored_step": 16,
+  "benchmarks": {
+    "HALL-GRU-96": {
+      "device": "cuda",
+      "model": "HALL-GRU",
+      "width": 96,
+      "batch": 128,
+      "samples_s": 11387.520434206948,
+      "epoch_s": 0.08992299999954412,
+      "vram_mib": 70.0
+    },
+    "HALL-Transformer-80": {
+      "device": "cuda",
+      "model": "HALL-Transformer",
+      "width": 80,
+      "batch": 128,
+      "samples_s": 5958.123237780784,
+      "epoch_s": 0.17186619999847608,
+      "vram_mib": 78.0
+    },
+    "HALL-TCN-64": {
+      "device": "cuda",
+      "model": "HALL-TCN",
+      "width": 64,
+      "batch": 128,
+      "samples_s": 6019.761749088551,
+      "epoch_s": 0.17010640000080457,
+      "vram_mib": 78.0
+    },
+    "HALL-TCN-144": {
+      "device": "cuda",
+      "model": "HALL-TCN",
+      "width": 144,
+      "batch": 128,
+      "samples_s": 5491.09948535773,
+      "epoch_s": 0.18648360000224784,
+      "vram_mib": 118.0
+    },
+    "HALL-TCN-200": {
+      "device": "cuda",
+      "model": "HALL-TCN",
+      "width": 200,
+      "batch": 128,
+      "samples_s": 4913.632354694793,
+      "epoch_s": 0.2083998000016436,
+      "vram_mib": 148.0
+    }
+  },
+  "gpu": "NVIDIA GeForce RTX 3060",
+  "peak_epoch_vram_mib": 207.35888671875,
+  "failed": 0,
+  "finished": 1797174021.579499
+}

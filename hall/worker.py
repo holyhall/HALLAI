@@ -251,7 +251,7 @@ def run_one(row):
         result = dispatch(row["kind"], job, json.loads(row["config"]), log, boundary)
         state, error = "completed", None
     except Controlled as exc:
-        state, error, result = str(exc), None, None
+        state, error, result = str(exc), exc.reason, None
     except Exception as exc:
         state, error, result = "failed", f"{type(exc).__name__}: {exc}", None
         log("error", {"message": error})
@@ -285,7 +285,7 @@ def run_one(row):
                 job,
                 cfg,
                 "safety_stop"
-                if isinstance(error, str) and error.startswith("OSError")
+                if error and (final == "paused" or error.startswith("OSError"))
                 else final,
                 error,
             )

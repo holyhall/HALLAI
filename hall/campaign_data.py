@@ -19,6 +19,10 @@ def checked_hash(path, mtime_ns, size):
     return futures.filehash(path)
 
 
+class DataIntegrityError(ValueError):
+    """An immutable data partition no longer matches the registered snapshot."""
+
+
 def series(m, kind, cutoff, columns):
     if cutoff > m.get("research_until", cutoff):
         raise ValueError("Доступ за закрытую границу запрещён")
@@ -29,7 +33,7 @@ def series(m, kind, cutoff, columns):
         path = futures.root() / part["parquet"]
         stat = path.stat()
         if checked_hash(path, stat.st_mtime_ns, stat.st_size) != part["parquet_hash"]:
-            raise ValueError(f"Изменилась партиция снимка {path.name}")
+            raise DataIntegrityError(f"Изменилась партиция снимка {path.name}")
         tab = pq.read_table(
             path,
             columns=columns,
