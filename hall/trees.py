@@ -1,19 +1,20 @@
 import lightgbm as lgb
 import numpy as np
+
 from .research import classes
 
 
 def fit_trees(c, s, threads=4):
     tr, va = s.splits["train"], s.splits["validation"]
-    params = dict(
-        n_estimators=150,
-        learning_rate=0.04,
-        num_leaves=getattr(c, "leaves", 15),
-        min_child_samples=getattr(c, "min_child", 20),
-        n_jobs=threads,
-        random_state=c.seed,
-        verbosity=-1,
-    )
+    params = {
+        "n_estimators": 150,
+        "learning_rate": 0.04,
+        "num_leaves": getattr(c, "leaves", 15),
+        "min_child_samples": getattr(c, "min_child", 20),
+        "n_jobs": threads,
+        "random_state": c.seed,
+        "verbosity": -1,
+    }
     models = []
     for j in range(len(s.offsets)):
         X, y = s.x[tr], s.y[tr, j]

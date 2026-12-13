@@ -2,11 +2,11 @@
 
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
+from pathlib import Path
 from urllib.request import Request, urlopen
 
 URL = "http://127.0.0.1:18765/api"
@@ -61,16 +61,16 @@ def main():
         try:
             sample = api("/sources/fixture", {})["id"]
             until(lambda: job(sample)["state"] == "completed")
-            cfg = dict(
-                dataset=job(sample)["result"]["dataset"],
-                model="HALL-TCN",
-                device="cpu",
-                width=32,
-                epochs=35,
-                patience=35,
-                window=32,
-                batch=64,
-            )
+            cfg = {
+                "dataset": job(sample)["result"]["dataset"],
+                "model": "HALL-TCN",
+                "device": "cpu",
+                "width": 32,
+                "epochs": 35,
+                "patience": 35,
+                "window": 32,
+                "batch": 64,
+            }
             j = api("/train", cfg)["id"]
             until(
                 lambda: any(v["kind"] == "epoch" for v in api("/jobs/" + j + "/events"))

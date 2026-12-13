@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
-from html import escape
 import json
+from datetime import UTC, datetime
+from html import escape
 
 
 def cells(values, tag):
@@ -34,7 +34,7 @@ def curve(points):
 
 def html_report(r):
     rid = escape(r["id"])
-    utc = datetime.fromtimestamp(r["created"], timezone.utc).isoformat()
+    utc = datetime.fromtimestamp(r["created"], UTC).isoformat()
     title = {
         "train": "Оценка модели",
         "holdout": "Итоговый holdout",

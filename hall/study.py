@@ -1,12 +1,14 @@
 """Historical analogues, point-in-time event studies and bounded validation tuning."""
 
-from datetime import datetime
 import json
 import time
+from datetime import datetime
 from urllib.parse import urlparse
+
 import numpy as np
 from sklearn.linear_model import Ridge
-from . import store, data, research
+
+from . import data, research, store
 from .config import Search
 
 
@@ -54,14 +56,14 @@ def analogues(cfg):
         return ((p[i - w : i + end + 1] - p[i - w]) * 10000).tolist()
 
     matches = [
-        dict(
-            start=int(times[i - w]),
-            end=int(times[i]),
-            outcome_at=int(times[i + h]),
-            distance=d,
-            return_bps=float(10000 * (p[i + h] - p[i])),
-            series=series(i, h),
-        )
+        {
+            "start": int(times[i - w]),
+            "end": int(times[i]),
+            "outcome_at": int(times[i + h]),
+            "distance": d,
+            "return_bps": float(10000 * (p[i + h] - p[i])),
+            "series": series(i, h),
+        }
         for d, i in selected
     ]
     vals = [m["return_bps"] for m in matches]
@@ -78,24 +80,24 @@ def analogues(cfg):
         interval = np.quantile(
             np.median(ordered[blocks], axis=1), [0.025, 0.975]
         ).tolist()
-    return dict(
-        median_ci95=interval,
-        ci_block=2,
-        cutoff=int(times[last]),
-        dataset=m["id"],
-        metric="RMS стандартизованных returns + расстояния volatility и log-volume",
-        query=series(last, 0),
-        matches=matches,
-        n=len(vals),
-        median=float(np.median(vals)) if vals else None,
-        baseline_median=float(np.median(base)) if base else None,
-        quantiles=np.quantile(vals, [0.1, 0.5, 0.9]).tolist() if vals else [],
-        small_sample=len(vals) < 20,
-    )
+    return {
+        "median_ci95": interval,
+        "ci_block": 2,
+        "cutoff": int(times[last]),
+        "dataset": m["id"],
+        "metric": "RMS стандартизованных returns + расстояния volatility и log-volume",
+        "query": series(last, 0),
+        "matches": matches,
+        "n": len(vals),
+        "median": float(np.median(vals)) if vals else None,
+        "baseline_median": float(np.median(base)) if base else None,
+        "quantiles": np.quantile(vals, [0.1, 0.5, 0.9]).tolist() if vals else [],
+        "small_sample": len(vals) < 20,
+    }
 
 
 def event_time(value):
-    dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(str(value))
     if dt.tzinfo is None:
         raise ValueError("Время события требует UTC offset")
     return dt.timestamp()
@@ -217,15 +219,15 @@ def event_study(dataset, category, w=10):
         starts = rng.integers(0, len(obs) - 1, size=(300, (len(obs) + 1) // 2))
         picks = (starts[:, :, None] + np.arange(2)).reshape(300, -1)[:, : len(obs)]
         ci = np.quantile(sample[picks].mean(1), [0.025, 0.975], axis=0).tolist()
-    return dict(
-        paired_ci95=ci,
-        block_size=2,
-        n=len(obs),
-        offset_s=(np.arange(-w, w + 1) * m["step"]).tolist(),
-        mean=np.mean(obs, axis=0).tolist() if obs else [],
-        control=np.mean(controls, axis=0).tolist() if controls else [],
-        note="Сопоставление по предшествующей волатильности; описательное исследование.",
-    )
+    return {
+        "paired_ci95": ci,
+        "block_size": 2,
+        "n": len(obs),
+        "offset_s": (np.arange(-w, w + 1) * m["step"]).tolist(),
+        "mean": np.mean(obs, axis=0).tolist() if obs else [],
+        "control": np.mean(controls, axis=0).tolist() if controls else [],
+        "note": "Сопоставление по предшествующей волатильности; описательное исследование.",
+    }
 
 
 def tune(job, cfg, log, boundary):
@@ -281,19 +283,19 @@ def tune(job, cfg, log, boundary):
         timeout=cfg["max_seconds"],
         callbacks=[callback],
     )
-    report = dict(
-        id=job,
-        kind="search",
-        created=time.time(),
-        config=cfg,
-        dataset=m,
-        best=study.best_params,
-        validation_mae=study.best_value,
-        trials=[
-            dict(n=t.number, state=t.state.name, params=t.params, mae=t.value)
+    report = {
+        "id": job,
+        "kind": "search",
+        "created": time.time(),
+        "config": cfg,
+        "dataset": m,
+        "best": study.best_params,
+        "validation_mae": study.best_value,
+        "trials": [
+            {"n": t.number, "state": t.state.name, "params": t.params, "mae": t.value}
             for t in study.trials
         ],
-    )
+    }
     store.save(dest / "report.json", report)
     return {
         "run": job,

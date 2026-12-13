@@ -1,6 +1,7 @@
 """All targets in log-return basis points; windows never cross a data gap."""
 
 from dataclasses import dataclass
+
 import numpy as np
 from sklearn.linear_model import Ridge
 from sklearn.metrics import (
@@ -161,31 +162,31 @@ def metrics(actual, pred, probs, q):
     reliability = []
     for group in np.array_split(np.argsort(conf), min(10, len(conf))):
         reliability.append(
-            dict(
-                n=len(group),
-                confidence=float(conf[group].mean()),
-                accuracy=float((chosen[group] == label[group]).mean()),
-            )
+            {
+                "n": len(group),
+                "confidence": float(conf[group].mean()),
+                "accuracy": float((chosen[group] == label[group]).mean()),
+            }
         )
-    return dict(
-        n=len(label),
-        mae_bps=float(abs(err).mean()),
-        rmse_bps=float(np.sqrt((err**2).mean())),
-        zero_mae_bps=float(abs(actual).mean()),
-        balanced_accuracy=float(recall[cm.sum(1) > 0].mean()),
-        macro_f1=float(
+    return {
+        "n": len(label),
+        "mae_bps": float(abs(err).mean()),
+        "rmse_bps": float(np.sqrt((err**2).mean())),
+        "zero_mae_bps": float(abs(actual).mean()),
+        "balanced_accuracy": float(recall[cm.sum(1) > 0].mean()),
+        "macro_f1": float(
             f1_score(label, chosen, labels=[0, 1, 2], average="macro", zero_division=0)
         ),
-        confusion=cm.tolist(),
-        precision=precision.tolist(),
-        recall=recall.tolist(),
-        log_loss=float(log_loss(label, probs, labels=[0, 1, 2])),
-        brier=float(np.mean(np.sum((probs - np.eye(3)[label]) ** 2, axis=1))),
-        coverage=float(((q[:, 0] <= actual) & (actual <= q[:, 2])).mean()),
-        reliability=reliability,
-        ece=sum(abs(v["accuracy"] - v["confidence"]) * v["n"] for v in reliability)
+        "confusion": cm.tolist(),
+        "precision": precision.tolist(),
+        "recall": recall.tolist(),
+        "log_loss": float(log_loss(label, probs, labels=[0, 1, 2])),
+        "brier": float(np.mean(np.sum((probs - np.eye(3)[label]) ** 2, axis=1))),
+        "coverage": float(((q[:, 0] <= actual) & (actual <= q[:, 2])).mean()),
+        "reliability": reliability,
+        "ece": sum(abs(v["accuracy"] - v["confidence"]) * v["n"] for v in reliability)
         / len(label),
-    )
+    }
 
 
 def linear_fit(sample, kind, alpha=10):

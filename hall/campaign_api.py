@@ -11,9 +11,9 @@ from filelock import FileLock
 from pydantic import Field
 
 from . import resources, store, worker
+from .adaptive_policy import PROFILES
 from .campaign import STAGES, Campaign, compact, folder, read_or
 from .config import Strict
-from .adaptive_policy import PROFILES
 
 router = APIRouter(prefix="/api/campaigns")
 
@@ -152,14 +152,14 @@ def extend(job: str, c: Extra):
         path = dest / "clock.json"
         clock = read_or(
             path,
-            dict(
-                started=row["created"],
-                wall_limit=row["config"]["total_seconds"],
-                limit=row["config"]["compute_seconds"],
-                compute=0.0,
-                download=0.0,
-                retries=0,
-            ),
+            {
+                "started": row["created"],
+                "wall_limit": row["config"]["total_seconds"],
+                "limit": row["config"]["compute_seconds"],
+                "compute": 0.0,
+                "download": 0.0,
+                "retries": 0,
+            },
         )
         clock["limit"] += c.seconds
         clock["wall_limit"] = (
@@ -173,12 +173,12 @@ def extend(job: str, c: Extra):
             clock["deadline"] = max(time.time(), prev) + c.seconds
             clock["wall_limit"] = clock["deadline"] - clock["started"]
             clock.setdefault("extensions", []).append(
-                dict(
-                    at=time.time(),
-                    previous=prev,
-                    deadline=clock["deadline"],
-                    seconds=c.seconds,
-                )
+                {
+                    "at": time.time(),
+                    "previous": prev,
+                    "deadline": clock["deadline"],
+                    "seconds": c.seconds,
+                }
             )
         clock["reason"] = None
         store.save(path, clock)
@@ -193,7 +193,7 @@ def extend(job: str, c: Extra):
                     != 1
                 ):
                     raise ValueError("Состояние изменилось")
-            return dict(id=job, state="queued")
+            return {"id": job, "state": "queued"}
         return worker.control(job, "resume")
 
 

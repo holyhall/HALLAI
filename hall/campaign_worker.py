@@ -38,9 +38,11 @@ def exhausted(clock, now):
 def expire_waiting():
     """The absolute deadline also applies to paused campaigns and time in the queue."""
     import json
+
+    from filelock import FileLock, Timeout
+
     from .adaptive_policy import PROFILES
     from .adaptive_report import terminal
-    from filelock import FileLock, Timeout
 
     with store.db() as con:
         rows = con.execute(
@@ -52,10 +54,10 @@ def expire_waiting():
             continue
         dest = folder(r["id"])
 
-        def deadline():
-            return read_or(dest / "clock.json", {}).get(
-                "deadline", r["created"] + cfg["total_seconds"]
-            )
+        def deadline(
+            path=dest / "clock.json", original=r["created"] + cfg["total_seconds"]
+        ):
+            return read_or(path, {}).get("deadline", original)
 
         if time.time() < deadline():
             continue

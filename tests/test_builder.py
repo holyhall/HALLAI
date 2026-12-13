@@ -1,6 +1,7 @@
-from hall import data, store, builder
-from hall.book import Book, Gap
 import pytest
+
+from hall import builder, data, store
+from hall.book import Book, Gap
 
 
 def test_trades_and_merge(monkeypatch, tmp_path):

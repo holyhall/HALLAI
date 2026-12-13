@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
-from hall import data, store, research
+
+from hall import data, research, store
 
 
 @pytest.fixture
@@ -37,7 +38,7 @@ def test_ingestion(sample):
 
 
 def test_future_invariance_and_purge(sample):
-    m, b = sample
+    _m, b = sample
     s = research.prepare(b, 60, [60, 300], 24)
     model = research.linear_fit(s, "Ridge")
     altered = {**b, "close": b["close"][:1300] + ["99999"] * 500}

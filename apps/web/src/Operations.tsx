@@ -123,9 +123,10 @@ export function Resources() {
     </>
   )
 }
-type RegItem = { status: string; tags: string[]; notes: string }
+type RegItem = { status: string; tags: string[]; notes: string; source?: string; updated?: number }
 export function ModelActions({ run, task }: { run: TrainCard; task: Task }) {
   const [status, setStatus] = useState('candidate'),
+    [entry, setEntry] = useState<RegItem>(),
     [notes, setNotes] = useState(''),
     [tags, setTags] = useState(''),
     [refs, setRefs] = useState<{ run: string; at: number }[]>([]),
@@ -134,6 +135,7 @@ export function ModelActions({ run, task }: { run: TrainCard; task: Task }) {
   const load = async () => {
     const v = await api<Record<string, RegItem | { run: string; at: number }[]>>('/registry')
     const item = v['model:' + run.id] as RegItem | undefined
+    setEntry(item)
     setStatus(item?.status || 'candidate')
     setNotes(item?.notes || '')
     setTags(item?.tags.join(', ') || '')
@@ -155,6 +157,11 @@ export function ModelActions({ run, task }: { run: TrainCard; task: Task }) {
     <Panel title="Карточка модели и допуск">
       <div className="form">
         <div className="fields">
+          <p>
+            Снимок {run.config.dataset} · горизонт {run.config.horizons.join(' / ')} с ·{' '}
+            {new Date((entry?.updated ?? run.created) * 1000).toLocaleString('ru-RU')} · источник
+            метрик {entry?.source ?? 'development/' + run.id}
+          </p>
           <Field label="Статус исследования">
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
               {[
@@ -189,6 +196,7 @@ export function ModelActions({ run, task }: { run: TrainCard; task: Task }) {
                     .filter(Boolean),
                   notes,
                 })
+                await load()
                 setMessage('Карточка сохранена')
               } catch (e) {
                 setMessage(String(e))

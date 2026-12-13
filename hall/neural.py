@@ -199,25 +199,25 @@ def train_net(c, s, dest, log, boundary):
     batch = c.batch
 
     def snapshot():
-        return dict(
-            version=2,
-            cursor=cursor,
-            partial_loss=partial_loss,
-            config=c.model_dump(),
-            key=key,
-            model=model.state_dict(),
-            optimizer=opt.state_dict(),
-            scheduler=sched.state_dict(),
-            scaler=scaler.state_dict(),
-            epoch=epoch,
-            step=step,
-            best=best,
-            stale=stale,
-            elapsed=elapsed,
-            batch=batch,
-            rng=torch.get_rng_state(),
-            cuda_rng=None if cpu else torch.cuda.get_rng_state(),
-        )
+        return {
+            "version": 2,
+            "cursor": cursor,
+            "partial_loss": partial_loss,
+            "config": c.model_dump(),
+            "key": key,
+            "model": model.state_dict(),
+            "optimizer": opt.state_dict(),
+            "scheduler": sched.state_dict(),
+            "scaler": scaler.state_dict(),
+            "epoch": epoch,
+            "step": step,
+            "best": best,
+            "stale": stale,
+            "elapsed": elapsed,
+            "batch": batch,
+            "rng": torch.get_rng_state(),
+            "cuda_rng": None if cpu else torch.cuda.get_rng_state(),
+        }
 
     def restore():
         state = torch.load(path, map_location="cpu", weights_only=True)
@@ -277,7 +277,7 @@ def train_net(c, s, dest, log, boundary):
                             "Нестабильный градиент после ограниченных попыток AMP"
                         )
                     scaler.update(new_scale=max(scaler.get_scale() / 4, 1.0))
-                    log("amp_backoff", dict(step=step, scale=scaler.get_scale()))
+                    log("amp_backoff", {"step": step, "scale": scaler.get_scale()})
                 train_sum += loss_sum
                 step += 1
                 cursor += len(x)
@@ -295,7 +295,12 @@ def train_net(c, s, dest, log, boundary):
                     last_save = now
                     log(
                         "checkpoint",
-                        dict(epoch=epoch, step=step, cursor=cursor, batch=batch),
+                        {
+                            "epoch": epoch,
+                            "step": step,
+                            "cursor": cursor,
+                            "batch": batch,
+                        },
                     )
                 if time.monotonic() - ts + elapsed > c.max_seconds:
                     raise TimeoutError(
@@ -356,55 +361,55 @@ def train_net(c, s, dest, log, boundary):
         checkpoint(path, snapshot())
         log(
             "epoch",
-            dict(
-                epoch=epoch,
-                epochs=c.epochs,
-                step=step,
-                train_loss=train_sum / len(train),
-                validation_loss=valid,
-                loss_components=dict(
+            {
+                "epoch": epoch,
+                "epochs": c.epochs,
+                "step": step,
+                "train_loss": train_sum / len(train),
+                "validation_loss": valid,
+                "loss_components": dict(
                     zip(
                         ("huber", "classification_weighted", "quantile"),
                         components.cpu().tolist(),
                         strict=True,
                     )
                 ),
-                optimizer_steps_s=(len(train) / c.batch) / duration,
-                best_validation_loss=best,
-                lr=lr,
-                gradient_norm=float(norm),
-                samples_s=len(train) / duration,
-                seconds=duration,
-                eta_seconds=duration * (c.epochs - epoch),
-                batch=batch,
-                checkpoint=time.time(),
-                per_horizon={
-                    str(h): dict(
-                        mae_bps=val_scores[0][j],
-                        accuracy=val_scores[1][j],
-                        brier=val_scores[2][j],
-                    )
+                "optimizer_steps_s": (len(train) / c.batch) / duration,
+                "best_validation_loss": best,
+                "lr": lr,
+                "gradient_norm": float(norm),
+                "samples_s": len(train) / duration,
+                "seconds": duration,
+                "eta_seconds": duration * (c.epochs - epoch),
+                "batch": batch,
+                "checkpoint": time.time(),
+                "per_horizon": {
+                    str(h): {
+                        "mae_bps": val_scores[0][j],
+                        "accuracy": val_scores[1][j],
+                        "brier": val_scores[2][j],
+                    }
                     for j, h in enumerate(c.horizons)
                 },
-                vram_mib=0 if cpu else torch.cuda.max_memory_allocated() / 2**20,
-            ),
+                "vram_mib": 0 if cpu else torch.cuda.max_memory_allocated() / 2**20,
+            },
         )
         boundary()
     model.load_state_dict(
         torch.load(dest / "weights.pt", map_location=device, weights_only=True)
     )
-    return model, dict(
-        device=str(device),
-        name="CPU" if cpu else torch.cuda.get_device_name(0),
-        parameters=sum(p.numel() for p in model.parameters()),
-        epochs=epoch,
-        best_validation_loss=best,
-        optimizer_steps=step,
-        effective_batch=c.batch,
-        microbatch=batch,
-        stop_criterion="epoch_limit"
+    return model, {
+        "device": str(device),
+        "name": "CPU" if cpu else torch.cuda.get_device_name(0),
+        "parameters": sum(p.numel() for p in model.parameters()),
+        "epochs": epoch,
+        "best_validation_loss": best,
+        "optimizer_steps": step,
+        "effective_batch": c.batch,
+        "microbatch": batch,
+        "stop_criterion": "epoch_limit"
         if epoch >= c.epochs
         else "inner_patience"
         if stale >= c.patience
         else "time_limit",
-    )
+    }

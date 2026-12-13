@@ -270,6 +270,10 @@ export function Monitor({
     }
   }, [j?.id])
   const epochs = logs.filter((l) => l.kind === 'epoch')
+  const decision = logs.filter((l) => l.kind === 'decision').at(-1)?.body.spec as unknown as
+    | { id?: string }
+    | undefined
+  const activeTrial = j?.kind === 'campaign' && j.state === 'running' ? decision?.id : undefined
   return (
     <div className="twocol">
       <Panel title="Монитор задачи" extra={j && <Badge>{state(j.state)}</Badge>}>
@@ -280,7 +284,7 @@ export function Monitor({
             <code>{j.id}</code>
             {j.error && <p role="alert">{j.error}</p>}
             {err && <p role="alert">{err}</p>}
-            {epochs.length > 0 && <TrialCurves key={j.id} logs={epochs} />}
+            {epochs.length > 0 && <TrialCurves key={j.id} logs={epochs} active={activeTrial} />}
             <div className="actionrow">
               {(j.state === 'running' || j.state === 'queued') && (
                 <button onClick={() => task('/jobs/' + j.id + '/pause', {})}>Пауза</button>

@@ -252,7 +252,7 @@ def run_one(row):
         state, error = "completed", None
     except Controlled as exc:
         state, error, result = str(exc), exc.reason, None
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - record a job failure without losing the queue
         state, error, result = "failed", f"{type(exc).__name__}: {exc}", None
         log("error", {"message": error})
         traceback.print_exc()
@@ -274,7 +274,7 @@ def run_one(row):
     ):
         from .adaptive_policy import PROFILES
         from .adaptive_report import terminal
-        from .campaign import read_or, folder
+        from .campaign import folder, read_or
 
         if cfg.get("profile") in PROFILES and (
             final == "failed"
@@ -317,7 +317,7 @@ def main():
                     last = time.monotonic()
                 store.save(
                     store.STATE / "heartbeat.json",
-                    dict(pid=os.getpid(), at=time.time()),
+                    {"pid": os.getpid(), "at": time.time()},
                 )
                 if parent and (
                     not psutil.pid_exists(int(parent))

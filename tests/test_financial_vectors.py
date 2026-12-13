@@ -1,6 +1,8 @@
 from decimal import Decimal
+
 import pytest
 from pydantic import ValidationError
+
 from hall.config import Scenario
 from hall.sim import Ledger
 

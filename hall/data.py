@@ -2,6 +2,7 @@
 
 import csv
 import io
+import itertools
 import json
 import math
 import re
@@ -25,7 +26,7 @@ def seconds(value):
     """UTC epoch with exact second resolution; reject silently rounded instants."""
     s = str(value).strip()
     if not re.fullmatch(r"[0-9]+", s):
-        dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        dt = datetime.fromisoformat(s)
         if dt.tzinfo is None or dt.microsecond:
             raise ValueError("Нужен timestamp UTC с точностью до секунды")
         return int(dt.timestamp())
@@ -126,15 +127,15 @@ def ingest(
         raise ValueError("Пустая выборка")
     raw = raw if raw is not None else content
     raw_sha = store.digest(raw)
-    recipe = dict(
-        version=1,
-        source=source,
-        symbol=symbol,
-        step=step,
-        raw_sha256=raw_sha,
-        mapping=mapping,
-        format=fmt,
-    )
+    recipe = {
+        "version": 1,
+        "source": source,
+        "symbol": symbol,
+        "step": step,
+        "raw_sha256": raw_sha,
+        "mapping": mapping,
+        "format": fmt,
+    }
     if recipe_extra:
         recipe["transform"] = recipe_extra
     if arrivals is not None:
@@ -163,7 +164,7 @@ def ingest(
     store.atomic(dest / "raw.bin", raw)
     gaps = [
         {"after": a, "missing": (b - a) // step - 1}
-        for a, b in zip(timestamps, timestamps[1:])
+        for a, b in itertools.pairwise(timestamps)
         if b - a > step
     ]
     manifest = dict(
@@ -221,11 +222,11 @@ def aggregate(rows, source_step, target_step):
     for t, ids in buckets.items():
         if len(ids) != target_step // source_step:
             continue
-        yield dict(
-            time=t,
-            open=float(rows["open"][ids[0]]),
-            close=float(rows["close"][ids[-1]]),
-            high=max(float(rows["high"][i]) for i in ids),
-            low=min(float(rows["low"][i]) for i in ids),
-            volume=sum(float(rows["volume"][i]) for i in ids),
-        )
+        yield {
+            "time": t,
+            "open": float(rows["open"][ids[0]]),
+            "close": float(rows["close"][ids[-1]]),
+            "high": max(float(rows["high"][i]) for i in ids),
+            "low": min(float(rows["low"][i]) for i in ids),
+            "volume": sum(float(rows["volume"][i]) for i in ids),
+        }

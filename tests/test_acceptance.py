@@ -1,5 +1,6 @@
 import pytest
-from hall import store, data, train, registry, worker, scenarios
+
+from hall import data, registry, scenarios, store, train, worker
 
 
 @pytest.fixture
@@ -16,14 +17,14 @@ def lab(tmp_path, monkeypatch):
 
 
 def test_sealed_holdout_and_stress(lab):
-    c = dict(dataset=lab["id"])
+    c = {"dataset": lab["id"]}
     train.fit("ridge", c)
     assert registry.final_test("final", "ridge", lambda *_: None, lambda: None)["n"] > 0
     with pytest.raises(ValueError, match="Holdout"):
         registry.final_test("final-other", "ridge", lambda *_: None, lambda: None)
     res = scenarios.stress(
         "stress",
-        dict(base={"run": "ridge"}, fees=[0, 5], delays=[1], leverages=[1, 2]),
+        {"base": {"run": "ridge"}, "fees": [0, 5], "delays": [1], "leverages": [1, 2]},
         lambda *_: None,
         lambda: None,
     )
@@ -74,7 +75,13 @@ def test_bounded_oom_retry_on_cuda(lab, monkeypatch):
     events = []
     train.fit(
         "oom",
-        dict(dataset=lab["id"], model="HALL-TCN", width=32, device="cuda", epochs=1),
+        {
+            "dataset": lab["id"],
+            "model": "HALL-TCN",
+            "width": 32,
+            "device": "cuda",
+            "epochs": 1,
+        },
         lambda k, v: events.append((k, v)),
     )
     assert next(v["batch"] for k, v in events if k == "oom") == 32
@@ -89,4 +96,4 @@ def test_point_in_time_arrivals(lab):
     )
     assert data.bars(m["id"])["available_at"][0] == t + 62.5
     with pytest.raises(ValueError, match="фиксированным"):
-        train.fit("collector", dict(dataset=m["id"]))
+        train.fit("collector", {"dataset": m["id"]})

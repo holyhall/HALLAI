@@ -2,7 +2,9 @@ import json
 import platform
 import shutil
 import sys
+
 import psutil
+
 from .store import ROOT
 
 
@@ -40,6 +42,7 @@ if __name__ == "__main__":
 def consistency(boundary):
     import hashlib
     import time
+
     from . import data, store
 
     rows = []

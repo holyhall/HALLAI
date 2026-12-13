@@ -1,7 +1,9 @@
+import hashlib
 import io
 import zipfile
-import hashlib
+
 import pytest
+
 from hall import data, sources
 
 

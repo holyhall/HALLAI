@@ -1,7 +1,9 @@
 import json
 import time
+
 import joblib
 import numpy as np
+
 from . import data, research, store
 from .config import Train
 
@@ -26,15 +28,17 @@ def register(run, status, tags, notes):
         measured = store.read(store.RUNS / row[0] / "report.json")
         if measured.get("config", {}).get("run") != run or not measured.get("metrics"):
             raise ValueError("Отсутствуют измеренные метрики проверки")
-    record = dict(
-        snapshot=card["dataset"]["id"],
-        horizons=card["config"]["horizons"],
-        source="holdout/" + row[0] if status == "validated" else "development/" + run,
-        status=status,
-        tags=tags,
-        notes=notes,
-        updated=time.time(),
-    )
+    record = {
+        "snapshot": card["dataset"]["id"],
+        "horizons": card["config"]["horizons"],
+        "source": "holdout/" + row[0]
+        if status == "validated"
+        else "development/" + run,
+        "status": status,
+        "tags": tags,
+        "notes": notes,
+        "updated": time.time(),
+    }
     with store.db() as c:
         c.execute(
             "INSERT OR REPLACE INTO meta VALUES(?,?)",
@@ -50,7 +54,7 @@ def reference(run):
         c.execute("BEGIN IMMEDIATE")
         row = c.execute("SELECT value FROM meta WHERE key=?", (key,)).fetchone()
         history = json.loads(row[0]) if row else []
-        history.append(dict(run=run, at=time.time()))
+        history.append({"run": run, "at": time.time()})
         c.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (key, json.dumps(history)))
     return history[-1]
 
@@ -97,6 +101,7 @@ def final_test(job, run, log, boundary):
         db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (key, job))
     if c.model.startswith("HALL"):
         import torch
+
         from .neural import Network, predict_net
 
         model = Network(c)
@@ -112,16 +117,16 @@ def final_test(job, run, log, boundary):
         pred, logits, q = outputs[j]
         p = research.softmax(logits.astype(float) / card["temperature"][j])
         metrics[str(h)] = research.metrics(s.y[ix, j], pred, p, q)
-    report = dict(
-        id=job,
-        kind="holdout",
-        created=time.time(),
-        config=dict(run=run, dataset=m["id"]),
-        dataset=m,
-        bounds=[lo, end],
-        first_origin=b["available_at"][ix[0]],
-        last_origin=b["available_at"][ix[-1]],
-        metrics=metrics,
-    )
+    report = {
+        "id": job,
+        "kind": "holdout",
+        "created": time.time(),
+        "config": {"run": run, "dataset": m["id"]},
+        "dataset": m,
+        "bounds": [lo, end],
+        "first_origin": b["available_at"][ix[0]],
+        "last_origin": b["available_at"][ix[-1]],
+        "metrics": metrics,
+    }
     store.save(store.RUNS / job / "report.json", report)
     return {"run": job, "n": len(ix)}

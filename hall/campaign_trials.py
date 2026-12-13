@@ -365,6 +365,13 @@ def trial(
     scope = phase or ("screening" if fold == 0 else "walk-forward")
     meta = trial_metrics.context(dest, m, b, s, c, fold, scope)
     meta["architecture"] = tag
+    if not tag.startswith("HALL"):
+        meta["objective_version"] = {
+            "Zero": "constant-zero/1",
+            "Momentum": "lagged-return-5m/1",
+            "Ridge": "ridge-l2+logit+empirical-quantiles/1",
+            "LightGBM": "boosting-l2+multiclass+empirical-quantiles/1",
+        }[tag]
     if begin:
         begin(meta)
 
@@ -434,6 +441,13 @@ def trial(
                 on_eval(meta)
             pred, logits, quantiles = research.linear_predict(models, s.x[ix])[0]
             joblib.dump(models, dest / "model.joblib")
+            if training is not None:
+                reg, clf, _, _ = models[0]
+                info["fitted_settings"] = {
+                    "regressor": reg.get_params(),
+                    "classifier": clf.get_params() if clf is not None else None,
+                    "best_iteration": getattr(reg, "best_iteration_", None),
+                }
     if training is not None and logits is not None:
         actual = s.y[ix, 0].astype(float)
         stats = research.metrics(
@@ -452,11 +466,11 @@ def trial(
         **scored,
         context=meta,
         hyperparameters=c.model_dump(),
-        timings=dict(
-            fit=fitted - start,
-            predict=replay_start - fitted,
-            replay=time.monotonic() - replay_start,
-        ),
+        timings={
+            "fit": fitted - start,
+            "predict": replay_start - fitted,
+            "replay": time.monotonic() - replay_start,
+        },
         **info,
         model=tag,
         candidate=cand["key"],

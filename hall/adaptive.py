@@ -127,6 +127,8 @@ def execute_adaptive(job, cfg):
                 "Версия реализации изменилась; checkpoint и план сохранены"
             )
     else:
+        from importlib.metadata import version as package_version
+
         audit = store.read(audit_path)
         plan = policy.design(cfg, version(), audit)
         plan.update(
@@ -138,6 +140,20 @@ def execute_adaptive(job, cfg):
                 "torch": str(torch.__version__),
                 "cuda": torch.version.cuda,
                 "os": platform.platform(),
+                "packages": {
+                    name: package_version(name)
+                    for name in (
+                        "numpy",
+                        "pyarrow",
+                        "scikit-learn",
+                        "lightgbm",
+                        "joblib",
+                    )
+                },
+                "requirements_sha256": futures.filehash(
+                    audit_path.parents[2] / "requirements.lock"
+                ),
+                "resource_budget": resources.budget().model_dump(),
             },
             execution={
                 k: cfg[k] for k in ("fee_bps", "spread_bps", "delay_s", "threshold_bps")

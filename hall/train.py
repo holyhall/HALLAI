@@ -1,7 +1,9 @@
 import io
 import time
+
 import joblib
 import numpy as np
+
 from . import data, research, store
 from .config import Train
 
@@ -32,22 +34,22 @@ def fit(job, config, log=lambda *a: None, boundary=lambda: None):
     dest = store.RUNS / store.safe_id(job)
     dest.mkdir(parents=True, exist_ok=True)
     store.save(dest / "config.json", c.model_dump())
-    meta = dict(
-        features=research.FEATURES + (cross.COLUMNS if extra is not None else []),
-        mean=sample.mean.tolist(),
-        scale=sample.scale.tolist(),
-        bounds=sample.bounds,
-        sizes={k: len(v) for k, v in sample.splits.items()},
-        dataset=m["id"],
-        sha=m["derived_sha256"],
-        schema=1,
-        threshold_bps=1,
-        window=c.window,
-    )
+    meta = {
+        "features": research.FEATURES + (cross.COLUMNS if extra is not None else []),
+        "mean": sample.mean.tolist(),
+        "scale": sample.scale.tolist(),
+        "bounds": sample.bounds,
+        "sizes": {k: len(v) for k, v in sample.splits.items()},
+        "dataset": m["id"],
+        "sha": m["derived_sha256"],
+        "schema": 1,
+        "threshold_bps": 1,
+        "window": c.window,
+    }
     store.save(dest / "preprocess.json", meta)
     start = time.monotonic()
     if c.model.startswith("HALL"):
-        from .neural import train_net, predict_net
+        from .neural import predict_net, train_net
 
         model, hardware = train_net(c, sample, dest, log, boundary)
 
@@ -126,37 +128,37 @@ def fit(job, config, log=lambda *a: None, boundary=lambda: None):
         stats[str(h)] = metric
         for k, idx in enumerate(ev):
             forecasts.append(
-                dict(
-                    index=int(idx),
-                    origin=bars["available_at"][idx],
-                    horizon=h,
-                    outcome_at=bars["available_at"][idx + sample.offsets[j]],
-                    prediction=float(pred[k]),
-                    actual=float(actual[k]),
-                    rolling_volatility_bps=float(pred_vol[k]),
-                    actual_volatility_bps=float(actual_vol[k]),
-                    q=q[k].astype(float).tolist(),
-                    prob=p[k].tolist(),
-                    raw_prob=raw[k].tolist(),
-                )
+                {
+                    "index": int(idx),
+                    "origin": bars["available_at"][idx],
+                    "horizon": h,
+                    "outcome_at": bars["available_at"][idx + sample.offsets[j]],
+                    "prediction": float(pred[k]),
+                    "actual": float(actual[k]),
+                    "rolling_volatility_bps": float(pred_vol[k]),
+                    "actual_volatility_bps": float(actual_vol[k]),
+                    "q": q[k].astype(float).tolist(),
+                    "prob": p[k].tolist(),
+                    "raw_prob": raw[k].tolist(),
+                }
             )
     store.save(dest / "forecast.json", forecasts)
-    card = dict(
-        id=job,
-        kind="train",
-        created=time.time(),
-        config=c.model_dump(),
-        dataset=m,
-        split="evaluation",
-        preprocessing=meta,
-        temperature=temperatures,
-        metrics=stats,
-        hardware=hardware,
-        inference_ms_per_window=predict_ms,
-        session_seconds=time.monotonic() - start,
-        status="candidate",
-        holdout="locked",
-    )
+    card = {
+        "id": job,
+        "kind": "train",
+        "created": time.time(),
+        "config": c.model_dump(),
+        "dataset": m,
+        "split": "evaluation",
+        "preprocessing": meta,
+        "temperature": temperatures,
+        "metrics": stats,
+        "hardware": hardware,
+        "inference_ms_per_window": predict_ms,
+        "session_seconds": time.monotonic() - start,
+        "status": "candidate",
+        "holdout": "locked",
+    }
     store.save(dest / "report.json", card)
     log("metrics", stats)
     return {

@@ -1,11 +1,13 @@
 """Bounded dataset assembly and exact UTC trade-to-OHLCV aggregation."""
 
 import csv
-from datetime import datetime
-from decimal import Decimal
 import io
 import json
+from datetime import datetime
+from decimal import Decimal
+
 import pyarrow.parquet as pq
+
 from . import data
 
 
@@ -94,7 +96,7 @@ def microseconds(value):
         if 946684800000000 <= n <= 4102444800000000:
             return n
         raise ValueError("Неподдерживаемая точность времени сделки")
-    dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(s)
     if dt.tzinfo is None:
         raise ValueError("Нужен timezone")
     return int(dt.timestamp()) * 1000000 + dt.microsecond

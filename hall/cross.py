@@ -1,6 +1,7 @@
 """Backward as-of join for contemporaneous market context."""
 
 import numpy as np
+
 from . import data
 
 COLUMNS = [

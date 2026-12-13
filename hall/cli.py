@@ -54,7 +54,11 @@ async def serve(port):
         (store.STATE / "server.stop").unlink(missing_ok=True)
         store.save(
             store.STATE / "server.json",
-            dict(pid=os.getpid(), created=psutil.Process().create_time(), port=port),
+            {
+                "pid": os.getpid(),
+                "created": psutil.Process().create_time(),
+                "port": port,
+            },
         )
         try:
             store.save(store.STATE / "hardware.json", doctor())
@@ -115,6 +119,8 @@ def start(open_browser):
 
 
 def stop():
+    import psutil
+
     p = running()
     if not p:
         print("Станция остановлена")
@@ -122,7 +128,7 @@ def stop():
     (store.STATE / "server.stop").touch()
     try:
         p.wait(timeout=45)
-    except Exception as exc:
+    except (psutil.Error, OSError) as exc:
         raise SystemExit(f"Остановка ещё выполняется: {exc}")
     print("Станция остановлена")
 
@@ -147,16 +153,22 @@ def smoke():
         out = wait(
             api(
                 "/train",
-                dict(
-                    dataset=m["dataset"], model=model, device="cpu", epochs=2, width=32
-                ),
+                {
+                    "dataset": m["dataset"],
+                    "model": model,
+                    "device": "cpu",
+                    "epochs": 2,
+                    "width": 32,
+                },
             )["id"]
         )
         results[model] = out
-    sim = wait(api("/backtests", dict(run=results["Ridge"]["run"]))["id"])
+    sim = wait(api("/backtests", {"run": results["Ridge"]["run"]})["id"])
     print(
         json.dumps(
-            dict(dataset=m, training=results, replay=sim), ensure_ascii=False, indent=2
+            {"dataset": m, "training": results, "replay": sim},
+            ensure_ascii=False,
+            indent=2,
         )
     )
 

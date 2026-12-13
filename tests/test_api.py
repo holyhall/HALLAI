@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
-from hall import store, worker, data
+
+from hall import data, store, worker
 from hall.service import app
 
 

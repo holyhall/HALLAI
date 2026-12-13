@@ -3,7 +3,8 @@
 import json
 import time
 from decimal import Decimal
-from . import store, sources
+
+from . import sources, store
 
 SNAPSHOT = "https://data-api.binance.vision/api/v3/depth"
 STREAM = "wss://data-stream.binance.vision/ws/"
@@ -16,8 +17,8 @@ class Gap(ValueError):
 class Book:
     def __init__(self, snapshot):
         self.seq = int(snapshot["lastUpdateId"])
-        self.bids = dict((Decimal(p), Decimal(q)) for p, q in snapshot["bids"])
-        self.asks = dict((Decimal(p), Decimal(q)) for p, q in snapshot["asks"])
+        self.bids = {Decimal(p): Decimal(q) for p, q in snapshot["bids"]}
+        self.asks = {Decimal(p): Decimal(q) for p, q in snapshot["asks"]}
 
     def update(self, msg):
         if msg["u"] <= self.seq:
@@ -39,18 +40,18 @@ class Book:
     def summary(self):
         bid, ask = max(self.bids), min(self.asks)
         bv, av = self.bids[bid], self.asks[ask]
-        return dict(
-            seq=self.seq,
-            bid=str(bid),
-            ask=str(ask),
-            top_imbalance=float((bv - av) / (bv + av)),
-            microprice=str((ask * bv + bid * av) / (av + bv)),
-        )
+        return {
+            "seq": self.seq,
+            "bid": str(bid),
+            "ask": str(ask),
+            "top_imbalance": float((bv - av) / (bv + av)),
+            "microprice": str((ask * bv + bid * av) / (av + bv)),
+        }
 
 
 def collect(job, cfg, log, boundary):
-    from websockets.sync.client import connect
     from websockets.exceptions import ConnectionClosed
+    from websockets.sync.client import connect
 
     symbol = cfg["symbol"]
     deadline = time.monotonic() + cfg["seconds"]
@@ -78,7 +79,7 @@ def collect(job, cfg, log, boundary):
                     )
                     book = Book(snap)
                     f.write(
-                        json.dumps(dict(received=time.time(), snapshot=snap)) + "\n"
+                        json.dumps({"received": time.time(), "snapshot": snap}) + "\n"
                     )
                     while time.monotonic() < deadline:
                         boundary()
@@ -92,7 +93,7 @@ def collect(job, cfg, log, boundary):
                         if book.update(msg):
                             messages += 1
                             f.write(
-                                json.dumps(dict(received=received, delta=msg)) + "\n"
+                                json.dumps({"received": received, "delta": msg}) + "\n"
                             )
                             if messages == 1 or messages % 10 == 0:
                                 log(
@@ -113,4 +114,4 @@ def collect(job, cfg, log, boundary):
                 time.sleep(min(2**reconnects, 4))
     if messages == 0:
         raise ValueError("Отсутствуют согласованные события стакана")
-    return dict(messages=messages, reconnects=reconnects, stream=symbol)
+    return {"messages": messages, "reconnects": reconnects, "stream": symbol}

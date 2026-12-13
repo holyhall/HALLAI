@@ -9,7 +9,7 @@ import time
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import (
@@ -65,7 +65,7 @@ async def lifespan(app):
                     if len(restarts) >= 3:
                         store.save(
                             store.STATE / "worker-failure.json",
-                            dict(at=time.time(), reason="3 перезапуска за 5 минут"),
+                            {"at": time.time(), "reason": "3 перезапуска за 5 минут"},
                         )
                         return
                     restarts.append(time.monotonic())
@@ -251,14 +251,14 @@ def storm():
         return {"status": "unchecked", "markets": []}
     v = store.read(path)
     markets = [
-        dict(
-            name=m["config"].get("ticker"),
-            asset=m["config"].get("baseAsset"),
-            settlement=m["config"].get("settlementToken"),
-            time=m["amm"].get("blockTimestamp"),
-            index_raw=m["amm"].get("indexPrice"),
-            fee_raw=m["settings"].get("fee"),
-        )
+        {
+            "name": m["config"].get("ticker"),
+            "asset": m["config"].get("baseAsset"),
+            "settlement": m["config"].get("settlementToken"),
+            "time": m["amm"].get("blockTimestamp"),
+            "index_raw": m["amm"].get("indexPrice"),
+            "fee_raw": m["settings"].get("fee"),
+        }
         for m in v["markets"]
         if all(isinstance(m.get(k), dict) for k in ("amm", "settings", "config"))
     ]
@@ -267,7 +267,7 @@ def storm():
 
 @app.post("/api/datasets/import")
 async def upload(
-    file: UploadFile = File(),
+    file: Annotated[UploadFile, File()],
     symbol: str = Form(pattern=r"^[A-Z0-9_-]{1,24}$"),
     step: int = Form(60),
     mapping: str = Form("{}"),
@@ -292,15 +292,15 @@ async def upload(
     store.atomic(store.STATE / "uploads" / blob, content)
     return submit(
         "import",
-        dict(
-            blob=blob,
-            format=fmt,
-            symbol=symbol,
-            step=step,
-            mapping=cols,
-            layout=layout,
-            synthetic=synthetic,
-        ),
+        {
+            "blob": blob,
+            "format": fmt,
+            "symbol": symbol,
+            "step": step,
+            "mapping": cols,
+            "layout": layout,
+            "synthetic": synthetic,
+        },
     )
 
 
@@ -549,7 +549,7 @@ def event_import(rows: list[dict]):
 
 
 @app.post("/api/events/file")
-async def event_file(file: UploadFile = File()):
+async def event_file(file: Annotated[UploadFile, File()]):
     from .study import add_events
 
     raw = await file.read(2 * 1024**2 + 1)

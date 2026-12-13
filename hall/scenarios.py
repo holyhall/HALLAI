@@ -1,9 +1,10 @@
 import time
 from itertools import product
-from . import store, data
+
+from . import data, store
 from .config import Scenario
-from .sim import Ledger
 from .registry import model_card
+from .sim import Ledger
 
 
 def stress(job, cfg, log, boundary):
@@ -39,14 +40,14 @@ def stress(job, cfg, log, boundary):
         log("scenario", {"done": len(results), "total": len(grid)})
     store.save(
         store.RUNS / job / "report.json",
-        dict(
-            id=job,
-            kind="stress",
-            created=time.time(),
-            config=cfg,
-            dataset=m,
-            scenario_version=1,
-            cases=results,
-        ),
+        {
+            "id": job,
+            "kind": "stress",
+            "created": time.time(),
+            "config": cfg,
+            "dataset": m,
+            "scenario_version": 1,
+            "cases": results,
+        },
     )
     return {"run": job, "scenarios": len(results)}

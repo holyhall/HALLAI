@@ -1,9 +1,11 @@
 """Browser acceptance against a running local station. Creates short, marked fixture runs."""
 
 import argparse
-from pathlib import Path
 import time
-from playwright.sync_api import sync_playwright, expect
+from pathlib import Path
+
+from playwright.sync_api import expect, sync_playwright
+
 from hall.cli import URL, api, wait
 
 PROJECT = Path(__file__).resolve().parents[1]

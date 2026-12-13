@@ -1,9 +1,12 @@
+import itertools
 import json
 import math
 import time
+
 import joblib
 import numpy as np
-from . import store, data, research, sources
+
+from . import data, research, sources, store
 from .config import Train
 from .sim import Ledger, export_result
 
@@ -14,6 +17,7 @@ def predictor(card):
     prep = card["preprocessing"]
     if c.model.startswith("HALL"):
         import torch
+
         from .neural import Network, predict_net
 
         model = Network(c)
@@ -72,7 +76,7 @@ def live_paper(job, c, card, duration, log, boundary):
                     boundary,
                 )
                 ts = [data.seconds(r[0]) + step for r in rows]
-                if any(b - a != step for a, b in zip(ts, ts[1:])):
+                if any(b - a != step for a, b in itertools.pairwise(ts)):
                     raise ValueError("Разрыв в окне признаков")
                 if len(rows) < card["config"]["window"] + 16:
                     raise ValueError("Недостаточно live-контекста")
@@ -88,15 +92,15 @@ def live_paper(job, c, card, duration, log, boundary):
                     pred = predict(b)[c.horizon]
                     decision = time.time()
                     engine.signal(ts[-1], pred, decision=decision, observed=received)
-                    event = dict(
-                        timing_version=2,
-                        time=ts[-1],
-                        received=received,
-                        decision=decision,
-                        inference_ms=(time.perf_counter() - before) * 1000,
-                        prediction=pred,
-                        rows=rows,
-                    )
+                    event = {
+                        "timing_version": 2,
+                        "time": ts[-1],
+                        "received": received,
+                        "decision": decision,
+                        "inference_ms": (time.perf_counter() - before) * 1000,
+                        "prediction": pred,
+                        "rows": rows,
+                    }
                     f.write(json.dumps(event) + "\n")
                     f.flush()
                     log("paper_tick", {k: v for k, v in event.items() if k != "rows"})

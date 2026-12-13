@@ -1,12 +1,12 @@
-from datetime import date, datetime, timezone, timedelta
 import csv
 import hashlib
 import io
 import json
 import random
 import time
-from urllib import error, request
 import zipfile
+from datetime import UTC, date, datetime, timedelta
+from urllib import error, request
 
 from . import data, store
 from .config import Archive, Collector
@@ -77,7 +77,7 @@ def archive(cfg, log, boundary):
     if (
         not 1 <= count <= 31
         or count * 86400 // c.step > data.MAX_ROWS
-        or last >= datetime.now(timezone.utc).date()
+        or last >= datetime.now(UTC).date()
     ):
         raise ValueError("Выберите до 31 завершённого дня в пределах 150 000 свечей")
     parts = []
@@ -107,7 +107,7 @@ def archive(cfg, log, boundary):
 
 def archive_day(cfg, log, boundary):
     c = Archive.model_validate(cfg)
-    if date.fromisoformat(c.day) >= datetime.now(timezone.utc).date():
+    if date.fromisoformat(c.day) >= datetime.now(UTC).date():
         raise ValueError("Выберите завершённый день UTC")
     interval = {1: "1s", 60: "1m", 300: "5m"}[c.step]
     stem = f"{c.symbol}-{interval}-{c.day}"
@@ -137,7 +137,7 @@ def poll(symbol, limit, interval, log, boundary):
     payload = json.loads(fetch(url, log, boundary))
     received = time.time()
     if not isinstance(payload, list):
-        raise ValueError("Неверный формат источника")
+        raise ValueError("Неверный формат источника")  # noqa: TRY004 - malformed remote data, not a caller type error
     closed = [r for r in payload if int(r[6]) / 1000 < received]
     if not closed or received - (data.seconds(closed[-1][0]) + unit) > max(
         12, unit * 2
@@ -166,11 +166,11 @@ def collect(job, cfg, log, boundary):
                     f.write(json.dumps({"row": r, "received_at": received}) + "\n")
         log(
             "heartbeat",
-            dict(
-                rows=len(records),
-                lag_s=received - data.seconds(rows[-1][0]) - 1,
-                received=received,
-            ),
+            {
+                "rows": len(records),
+                "lag_s": received - data.seconds(rows[-1][0]) - 1,
+                "received": received,
+            },
         )
         time.sleep(2)
     rows = sorted(records.values(), key=lambda r: r[0])
@@ -198,9 +198,9 @@ def storm(log, boundary):
             isinstance(m, dict) and "address" in m and "amm" in m for m in raw
         ):
             raise ValueError("Схема Storm изменилась")
-        result = dict(status="verified", count=len(raw), markets=raw)
+        result = {"status": "verified", "count": len(raw), "markets": raw}
     except (ValueError, error.URLError, TimeoutError) as exc:
-        result = dict(status="offline", error=str(exc), markets=[])
+        result = {"status": "offline", "error": str(exc), "markets": []}
     result.update(
         source=STORM, checked=checked, historical_fees="missing", schema="markets/1"
     )

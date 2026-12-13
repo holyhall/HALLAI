@@ -1,4 +1,4 @@
-from hall import store, data, study
+from hall import data, store, study
 
 
 def test_retrieval_and_events(tmp_path, monkeypatch):
@@ -7,7 +7,7 @@ def test_retrieval_and_events(tmp_path, monkeypatch):
     monkeypatch.setattr(store, "RUNS", tmp_path / "runs")
     store.init()
     m = data.ingest(data.synthetic(), source="fixture", symbol="TEST", step=60)
-    c = dict(dataset=m["id"], cutoff=m["start"] + 60000)
+    c = {"dataset": m["id"], "cutoff": m["start"] + 60000}
     a = study.analogues(c)
     assert a["matches"]
     for row in a["matches"]:
@@ -18,14 +18,14 @@ def test_retrieval_and_events(tmp_path, monkeypatch):
     assert b["matches"] == a["matches"]
     study.add_events(
         [
-            dict(
-                event_id="test",
-                category="fixture",
-                first_seen_at="2024-01-01T00:00Z",
-                published_at="2024-01-01T01:00Z",
-                actual="1",
-                source_url="https://example.org",
-            )
+            {
+                "event_id": "test",
+                "category": "fixture",
+                "first_seen_at": "2024-01-01T00:00Z",
+                "published_at": "2024-01-01T01:00Z",
+                "actual": "1",
+                "source_url": "https://example.org",
+            }
         ]
     )
     assert not study.events_at(1704067199)

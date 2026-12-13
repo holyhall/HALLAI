@@ -3,7 +3,14 @@ from hall.config import Scenario
 
 
 def ledger(**kw):
-    d = dict(run="test", horizon=300, delay_s=10, fee_bps=0, spread_bps=0, gas_quote=0)
+    d = {
+        "run": "test",
+        "horizon": 300,
+        "delay_s": 10,
+        "fee_bps": 0,
+        "spread_bps": 0,
+        "gas_quote": 0,
+    }
     return sim.Ledger(Scenario(**dict(d, **kw)), 60)
 
 

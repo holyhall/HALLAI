@@ -71,16 +71,16 @@ class Ledger:
         if decision + self.c.delay_s >= t + self.c.horizon:
             self.reject(t, "Задержка достигает горизонта")
             return
-        self.pending = dict(
-            origin=t,
-            observed=observed,
-            decision=decision,
-            submit=decision,
-            due=decision + self.c.delay_s,
-            end=t + self.c.horizon,
-            sign=1 if pred > 0 else -1,
-            prediction=float(pred),
-        )
+        self.pending = {
+            "origin": t,
+            "observed": observed,
+            "decision": decision,
+            "submit": decision,
+            "due": decision + self.c.delay_s,
+            "end": t + self.c.horizon,
+            "sign": 1 if pred > 0 else -1,
+            "prediction": float(pred),
+        }
 
     def mark(self, t, value):
         self.last_equity = money(value)
@@ -135,32 +135,32 @@ class Ledger:
             if t >= p["end"] or ambiguous:
                 self.balance = money(value)
                 self.ledger.append(
-                    dict(
-                        origin=p["origin"],
-                        observed=p["observed"],
-                        decision=p["decision"],
-                        submit=p["submit"],
-                        due=p["due"],
-                        borrow=render(borrow),
-                        fill=p["fill"],
-                        close=t,
-                        side="LONG" if sign == 1 else "SHORT",
-                        entry=str(p["entry"]),
-                        exit=str(exit_price),
-                        quantity=str(p["quantity"]),
-                        prediction=p["prediction"],
-                        notional=render(p["notional"]),
-                        gross=render(gross),
-                        fees=render(p["open_cost"] + expense),
-                        funding=render(funding),
-                        net=render(self.balance - p["before"]),
-                        balance=render(self.balance),
-                        held_seconds=t - p["fill"],
-                        close_notional=render(p["quantity"] * exit_price),
-                        reason="Стресс-граница внутри свечи"
+                    {
+                        "origin": p["origin"],
+                        "observed": p["observed"],
+                        "decision": p["decision"],
+                        "submit": p["submit"],
+                        "due": p["due"],
+                        "borrow": render(borrow),
+                        "fill": p["fill"],
+                        "close": t,
+                        "side": "LONG" if sign == 1 else "SHORT",
+                        "entry": str(p["entry"]),
+                        "exit": str(exit_price),
+                        "quantity": str(p["quantity"]),
+                        "prediction": p["prediction"],
+                        "notional": render(p["notional"]),
+                        "gross": render(gross),
+                        "fees": render(p["open_cost"] + expense),
+                        "funding": render(funding),
+                        "net": render(self.balance - p["before"]),
+                        "balance": render(self.balance),
+                        "held_seconds": t - p["fill"],
+                        "close_notional": render(p["quantity"] * exit_price),
+                        "reason": "Стресс-граница внутри свечи"
                         if ambiguous
                         else "Горизонт",
-                    )
+                    }
                 )
                 self.position = None
             self.mark(t, value)
@@ -191,20 +191,20 @@ class Ledger:
     def result(self):
         net = np.array([float(x["net"]) for x in self.ledger])
         losses = -net[net < 0].sum()
-        return dict(
-            closed=len(net),
-            closed_pnl=render(sum((dec(x["net"]) for x in self.ledger), D(0))),
-            balance=render(self.balance),
-            closed_fees=render(sum((dec(x["fees"]) for x in self.ledger), D(0))),
-            max_drawdown=float(self.dd),
-            rejects=len(self.decisions),
-            open_position=self.position is not None,
-            interrupted=self.interrupted,
-            profit_factor=float(net[net > 0].sum() / losses) if losses > 0 else None,
-            tail_5pct=float(np.quantile(net, 0.05)) if len(net) else None,
-            gross=render(sum((dec(x["gross"]) for x in self.ledger), D(0))),
-            funding=render(sum((dec(x["funding"]) for x in self.ledger), D(0))),
-            turnover=render(
+        return {
+            "closed": len(net),
+            "closed_pnl": render(sum((dec(x["net"]) for x in self.ledger), D(0))),
+            "balance": render(self.balance),
+            "closed_fees": render(sum((dec(x["fees"]) for x in self.ledger), D(0))),
+            "max_drawdown": float(self.dd),
+            "rejects": len(self.decisions),
+            "open_position": self.position is not None,
+            "interrupted": self.interrupted,
+            "profit_factor": float(net[net > 0].sum() / losses) if losses > 0 else None,
+            "tail_5pct": float(np.quantile(net, 0.05)) if len(net) else None,
+            "gross": render(sum((dec(x["gross"]) for x in self.ledger), D(0))),
+            "funding": render(sum((dec(x["funding"]) for x in self.ledger), D(0))),
+            "turnover": render(
                 sum(
                     (
                         dec(x["notional"]) + dec(x["close_notional"])
@@ -213,24 +213,26 @@ class Ledger:
                     D(0),
                 )
             ),
-            locked_collateral=render(dec(self.c.collateral) if self.position else D(0)),
-            available_balance=render(
+            "locked_collateral": render(
+                dec(self.c.collateral) if self.position else D(0)
+            ),
+            "available_balance": render(
                 self.balance - (dec(self.c.collateral) if self.position else D(0))
             ),
-            marked_equity=render(self.last_equity),
-            exposure=(
+            "marked_equity": render(self.last_equity),
+            "exposure": (
                 sum(x["held_seconds"] for x in self.ledger)
                 + (self.last - self.position["fill"] if self.position else 0)
             )
             / max(
                 1, (self.curve[-1]["time"] - self.curve[0]["time"]) if self.curve else 1
             ),
-            stress_exits=sum(x["reason"].startswith("Стресс") for x in self.ledger),
-            mean_net=float(net.mean()) if len(net) else None,
-            median_net=float(np.median(net)) if len(net) else None,
-            hit_rate=float((net > 0).mean()) if len(net) else None,
-            no_position_pnl="0.00000000",
-        )
+            "stress_exits": sum(x["reason"].startswith("Стресс") for x in self.ledger),
+            "mean_net": float(net.mean()) if len(net) else None,
+            "median_net": float(np.median(net)) if len(net) else None,
+            "hit_rate": float((net > 0).mean()) if len(net) else None,
+            "no_position_pnl": "0.00000000",
+        }
 
 
 def export_result(dest, engine, c, kind, job, card):
@@ -254,20 +256,20 @@ def export_result(dest, engine, c, kind, job, card):
         w.writeheader()
         w.writerows(engine.ledger)
         store.atomic(dest / "ledger.csv", out.getvalue().encode("utf-8-sig"))
-    report = dict(
-        id=job,
-        kind=kind,
-        created=time.time(),
-        config=c.model_dump(),
-        dataset=card["dataset"],
-        metrics=engine.result(),
-        assumptions="Сценарные расходы в валюте котировки. Модель линейного контракта; reference close, половина спреда с каждой стороны. Исторический oracle и maintenance Storm неизвестны.",
-        mode="PAPER",
-        scenario_version=2,
-        ledger=engine.ledger,
-        decisions=engine.decisions,
-        equity=engine.curve,
-        account_snapshot={
+    report = {
+        "id": job,
+        "kind": kind,
+        "created": time.time(),
+        "config": c.model_dump(),
+        "dataset": card["dataset"],
+        "metrics": engine.result(),
+        "assumptions": "Сценарные расходы в валюте котировки. Модель линейного контракта; reference close, половина спреда с каждой стороны. Исторический oracle и maintenance Storm неизвестны.",
+        "mode": "PAPER",
+        "scenario_version": 2,
+        "ledger": engine.ledger,
+        "decisions": engine.decisions,
+        "equity": engine.curve,
+        "account_snapshot": {
             "balance": render(engine.balance),
             "pending": engine.pending,
             "position": {
@@ -275,7 +277,7 @@ def export_result(dest, engine, c, kind, job, card):
                 for k, v in (engine.position or {}).items()
             },
         },
-    )
+    }
     store.save(dest / "report.json", report)
     return report["metrics"]
 

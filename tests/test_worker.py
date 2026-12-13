@@ -1,4 +1,5 @@
 import pytest
+
 from hall import store, worker
 
 
@@ -35,15 +36,15 @@ def test_checkpoint_resume(local):
     from hall import data, train
 
     m = data.ingest(data.synthetic(1200), source="fixture", symbol="TEST", step=60)
-    cfg = dict(
-        dataset=m["id"],
-        model="HALL-TCN",
-        width=32,
-        device="cpu",
-        epochs=2,
-        window=16,
-        batch=64,
-    )
+    cfg = {
+        "dataset": m["id"],
+        "model": "HALL-TCN",
+        "width": 32,
+        "device": "cpu",
+        "epochs": 2,
+        "window": 16,
+        "batch": 64,
+    }
     events = []
 
     class Pause(Exception):
