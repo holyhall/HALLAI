@@ -1,6 +1,8 @@
 import json
+import os
 import shutil
 import time
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter
@@ -37,17 +39,21 @@ def campaigns():
         rows = con.execute(
             "SELECT id,state,created,config FROM jobs WHERE kind='campaign' ORDER BY created DESC LIMIT 100"
         ).fetchall()
-    return dict(
-        items=[dict(dict(r), config=json.loads(r["config"])) for r in rows],
-        disk_free_gib=shutil.disk_usage(store.ROOT).free / 2**30,
-        budget=resources.budget(),
-    )
+    return {
+        "items": [dict(dict(r), config=json.loads(r["config"])) for r in rows],
+        "disk_free_gib": shutil.disk_usage(store.ROOT).free / 2**30,
+        "logon_shortcut": (
+            Path(os.environ.get("APPDATA", ""))
+            / "Microsoft/Windows/Start Menu/Programs/Startup/HALL QUANT LAB.lnk"
+        ).is_file(),
+        "budget": resources.budget(),
+    }
 
 
 @router.post("")
 def create(c: Campaign):
     cfg = c.model_dump(mode="json")
-    return dict(id=store.submit("campaign", cfg), state="queued")
+    return {"id": store.submit("campaign", cfg), "state": "queued"}
 
 
 @router.get("/{job}")
@@ -122,7 +128,7 @@ def extend(job: str, c: Extra):
         )
         clock["reason"] = None
         store.save(path, clock)
-        store.emit(job, "extension", dict(seconds=c.seconds, limit=clock["limit"]))
+        store.emit(job, "extension", {"seconds": c.seconds, "limit": clock["limit"]})
         return worker.control(job, "resume")
 
 
@@ -156,10 +162,10 @@ class LiveDuration(Strict):
 def run_paper(job: str, c: LiveDuration):
     if not (folder(job) / "holdout.json").is_file():
         raise ValueError("Сначала завершите оценку зафиксированной модели")
-    return dict(
-        id=store.submit("campaign-paper", dict(campaign=job, seconds=c.seconds)),
-        state="queued",
-    )
+    return {
+        "id": store.submit("campaign-paper", {"campaign": job, "seconds": c.seconds}),
+        "state": "queued",
+    }
 
 
 @router.post("/{job}/emergency")

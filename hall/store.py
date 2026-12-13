@@ -40,12 +40,24 @@ def db():
         con.close()
 
 
+def replace_file(source, destination):
+    # Short-lived shared readers on Windows can deny delete sharing at rename.
+    for attempt in range(9):
+        try:
+            os.replace(source, destination)
+            return
+        except PermissionError:
+            if attempt == 8:
+                raise
+            time.sleep(min(0.01 * 2**attempt, 0.25))
+
+
 def atomic(path, content):
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix("." + uuid.uuid4().hex + ".tmp")
     try:
         tmp.write_bytes(content)
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 

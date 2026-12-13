@@ -27,7 +27,7 @@ TERMS = (
     "https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md"
 )
 KINDS = ("klines", "markPriceKlines", "indexPriceKlines", "fundingRate", "metrics")
-FORMAT = "um-1m-v1"
+FORMAT = "um-1m-v2"
 DAY = timedelta(days=1)
 
 
@@ -91,7 +91,13 @@ def inventory(symbol, first, last, tick=quiet):
                 if key + ".CHECKSUM" in monthly and (whole or kind == "fundingRate"):
                     size, etag = monthly[key]
                     tasks.append(
-                        dict(kind=kind, key=key, size=size, etag=etag, day=month)
+                        {
+                            "kind": kind,
+                            "key": key,
+                            "size": size,
+                            "etag": etag,
+                            "day": month,
+                        }
                     )
                     d = date(d.year, d.month, days) + DAY
                     continue
@@ -101,7 +107,13 @@ def inventory(symbol, first, last, tick=quiet):
                 if key + ".CHECKSUM" in daily[year]:
                     size, etag = daily[year][key]
                     tasks.append(
-                        dict(kind=kind, key=key, size=size, etag=etag, day=str(d))
+                        {
+                            "kind": kind,
+                            "key": key,
+                            "size": size,
+                            "etag": etag,
+                            "day": str(d),
+                        }
                     )
                 d += DAY
     if not any(t["kind"] == "klines" for t in tasks):
@@ -131,6 +143,16 @@ def normalize(raw, task):
         return tab.column(i).to_numpy()
 
     if kind in KINDS[:3]:
+        if header and tab.column_names[:7] != [
+            "open_time",
+            "open",
+            "high",
+            "low",
+            "close",
+            "volume",
+            "close_time",
+        ]:
+            raise ValueError(f"Заголовок свечей {stem}")
         if tab.num_columns != 12:
             raise ValueError("Ожидалось 12 колонок свечи")
         stamp = col(0).astype("int64")
@@ -143,9 +165,15 @@ def normalize(raw, task):
             (l <= 0) | (v < 0) | (l > np.minimum(o, c)) | (h < np.maximum(o, c))
         ):
             raise ValueError(f"OHLCV {stem}")
-        values = dict(
-            time=t, available_at=t + 60, open=o, high=h, low=l, close=c, volume=v
-        )
+        values = {
+            "time": t,
+            "available_at": t + 60,
+            "open": o,
+            "high": h,
+            "low": l,
+            "close": c,
+            "volume": v,
+        }
     elif kind == "fundingRate":
         if tab.column_names != [
             "calc_time",
@@ -155,19 +183,29 @@ def normalize(raw, task):
             raise ValueError("Схема funding")
         stamp = col(0)
         t = stamp // 1000
-        values = dict(
-            time=t, available_at=(stamp + 999) // 1000, rate=col(2), interval_h=col(1)
-        )
+        values = {
+            "time": t,
+            "available_at": (stamp + 999) // 1000,
+            "rate": col(2),
+            "interval_h": col(1),
+        }
     else:
         if not {"create_time", "symbol", "sum_open_interest"}.issubset(
             tab.column_names
         ) or set(tab["symbol"].unique().to_pylist()) != {stem.split("-")[0]}:
             raise ValueError("Схема open interest")
         t = tab["create_time"].to_numpy().astype("datetime64[s]").astype("int64")
-        values = dict(
-            time=t, available_at=t + 300, oi=tab["sum_open_interest"].to_numpy()
-        )
-    quality = dict(reordered=int(np.sum(np.diff(t) < 0)), duplicates=0, invalid=0)
+        values = {
+            "time": t,
+            "available_at": t + 300,
+            "oi": tab["sum_open_interest"].to_numpy(),
+        }
+    quality = {"reordered": int(np.sum(np.diff(t) < 0)), "duplicates": 0, "invalid": 0}
+    period = task["day"]
+    first = date.fromisoformat(period if len(period) == 10 else period + "-01")
+    days = 1 if len(period) == 10 else calendar.monthrange(first.year, first.month)[1]
+    if np.any((t < utc(first)) | (t >= utc(first) + 86400 * days)):
+        raise ValueError(f"Время за пределами партиции {stem}")
     order = np.argsort(t, kind="stable")
     values = {k: np.asarray(a)[order] for k, a in values.items()}
     t = values["time"]
@@ -263,14 +301,19 @@ def download(symbol, first, last, progress, tick=quiet):
             tick()
             parts.extend(pool.map(acquire, tasks[i : i + 8]))
             progress(
-                dict(
-                    done=len(parts),
-                    total=len(tasks),
-                    key=parts[-1]["key"],
-                    estimated_bytes=estimate,
-                )
+                {
+                    "done": len(parts),
+                    "total": len(tasks),
+                    "key": parts[-1]["key"],
+                    "estimated_bytes": estimate,
+                }
             )
-    return dict(symbol=symbol, start=utc(first), end=utc(last + DAY), parts=parts)
+    return {
+        "symbol": symbol,
+        "start": utc(first),
+        "end": utc(last + DAY),
+        "parts": parts,
+    }
 
 
 def verify(plan):
@@ -298,7 +341,7 @@ def verify(plan):
                 if not (root() / rel).is_file() or filehash(root() / rel) != digest:
                     store.atomic(root() / rel, raw)
                 frames[str(width)].append(
-                    dict(parquet=rel, sha256=digest, rows=len(agg))
+                    {"parquet": rel, "sha256": digest, "rows": len(agg)}
                 )
     t = np.concatenate(times)
     if not len(t) or np.any(np.diff(t) <= 0):

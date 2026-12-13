@@ -1,12 +1,14 @@
 """Exercise the UI and isolated supervisor on an actual short USD-M campaign."""
 
 import json
-from pathlib import Path
 import time
+from pathlib import Path
+
 import psutil
 from playwright.sync_api import sync_playwright
+
 from hall import store
-from hall.cli import api, URL
+from hall.cli import URL, api
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,25 +82,29 @@ def main():
         with page.expect_download() as downloaded:
             page.locator('a[href$="/report/html"]').click()
         assert downloaded.value.suggested_filename.endswith(".html")
+        page.get_by_role(
+            "heading", name="Автономное исследование"
+        ).scroll_into_view_if_needed()
+        page.evaluate("window.scrollTo(0,0)")
         page.screenshot(path=str(ROOT / "docs/screenshots/campaign.png"))
         page.set_viewport_size({"width": 850, "height": 768})
         assert page.get_by_role("heading", name="Автономное исследование").is_visible()
         assert not errors, errors
         browser.close()
-    out = dict(
-        id=job,
-        snapshot=d["snapshot"],
-        coverage=d["quality"],
-        results=len(d["results"]),
-        stages=d["reports"],
-        ranking=d["ranking"],
-        benchmark=d["benchmark"],
-        clock=d["clock"],
-        old_worker=hb["pid"],
-        new_worker=newpid,
-        holdout_accessed=bool(d["holdout_result"]),
-        browser_errors=errors,
-    )
+    out = {
+        "id": job,
+        "snapshot": d["snapshot"],
+        "coverage": d["quality"],
+        "results": len(d["results"]),
+        "stages": d["reports"],
+        "ranking": d["ranking"],
+        "benchmark": d["benchmark"],
+        "clock": d["clock"],
+        "old_worker": hb["pid"],
+        "new_worker": newpid,
+        "holdout_accessed": bool(d["holdout_result"]),
+        "browser_errors": errors,
+    }
     store.save(store.STATE / "campaign-acceptance.json", out)
     print(
         json.dumps(

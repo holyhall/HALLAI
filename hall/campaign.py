@@ -266,19 +266,19 @@ def execute(job, cfg):
     dest = folder(job)
     dest.mkdir(parents=True, exist_ok=True)
     path = dest / "progress.json"
-    initial = dict(
-        id=job,
-        code=version(),
-        config=cfg,
-        seeds=[42] if cfg["profile"] == "Smoke" else [42, 137],
-        stage=STAGES[0],
-        stages={},
-        results=[],
-        errors=[],
-        tasks={},
-        holdout="locked",
-        feature_version=cd.FEATURE_VERSION,
-    )
+    initial = {
+        "id": job,
+        "code": version(),
+        "config": cfg,
+        "seeds": [42] if cfg["profile"] == "Smoke" else [42, 137],
+        "stage": STAGES[0],
+        "stages": {},
+        "results": [],
+        "errors": [],
+        "tasks": {},
+        "holdout": "locked",
+        "feature_version": cd.FEATURE_VERSION,
+    }
     state = read_or(path, initial)
     if state["feature_version"] != cd.FEATURE_VERSION:
         raise ValueError("Версия признаков изменилась во время кампании")
@@ -329,7 +329,7 @@ def execute(job, cfg):
             attempts=rec.get("attempts", 0) + 1,
         )
         save()
-        trace("stage", dict(stage=name))
+        trace("stage", {"stage": name})
         try:
             fn()
         except Halt:
@@ -384,11 +384,11 @@ def execute(job, cfg):
         for f in range(4):
             s = fold_sample(f)
             state["folds"].append(
-                dict(
-                    fold=f,
-                    bounds=s.bounds,
-                    counts={k: len(v) for k, v in s.splits.items()},
-                )
+                {
+                    "fold": f,
+                    "bounds": s.bounds,
+                    "counts": {k: len(v) for k, v in s.splits.items()},
+                }
             )
             tick()
 
@@ -396,7 +396,9 @@ def execute(job, cfg):
     grid = ct.candidates(cfg)
     stage(
         "benchmark",
-        lambda: state.update(benchmark=ct.benchmark(fold_sample(0), m, tick, grid)),
+        lambda: state.update(
+            benchmark=ct.benchmark(fold_sample(0), m, tick, grid, dest)
+        ),
     )
 
     def trials(items):
@@ -404,7 +406,7 @@ def execute(job, cfg):
         for c, f, seed in items:
             key = f"{c['key']}_f{f}_s{seed}"
             tick()
-            rec = state["tasks"].setdefault(key, dict(status="queued", attempts=0))
+            rec = state["tasks"].setdefault(key, {"status": "queued", "attempts": 0})
             resultfile = dest / "trials" / key / "result.json"
             if resultfile.exists():
                 row = store.read(resultfile)
@@ -412,7 +414,17 @@ def execute(job, cfg):
                     state["results"].append(row)
                 rec["status"] = "completed"
                 continue
-            if rec["status"] == "failed" and rec["attempts"] >= 2:
+            if rec["attempts"] >= 2:
+                if rec["status"] != "failed":
+                    rec.update(status="failed", error="Дважды прерван дочерний процесс")
+                    state["errors"].append(
+                        {
+                            "task": key,
+                            "message": rec["error"],
+                            "attempt": rec["attempts"],
+                        }
+                    )
+                    save()
                 continue
             state.update(active=key, live={})
             while rec["attempts"] < 2:
@@ -441,6 +453,7 @@ def execute(job, cfg):
                         tick,
                     )
                     row["task"] = key
+                    row["code"] = initial["code"]
                     store.save(resultfile, row)
                     state["results"].append(row)
                     rec.update(status="completed", ended=time.time())
@@ -450,19 +463,23 @@ def execute(job, cfg):
                     rec["status"] = "checkpoint"
                     save()
                     raise
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - isolate a failed model and persist its traceback
                     import traceback
 
                     traceback.print_exc()
                     rec.update(status="failed", error=f"{type(exc).__name__}: {exc}")
                     state["errors"].append(
-                        dict(task=key, message=rec["error"], attempt=rec["attempts"])
+                        {
+                            "task": key,
+                            "message": rec["error"],
+                            "attempt": rec["attempts"],
+                        }
                     )
                     save()
             save()
 
     baselines = [
-        dict(key=k, model=k) for k in ("Zero", "Momentum", "Ridge", "LightGBM")
+        {"key": k, "model": k} for k in ("Zero", "Momentum", "Ridge", "LightGBM")
     ]
     stage("baseline", lambda: trials([(c, f, 42) for f in range(4) for c in baselines]))
     stage("screening", lambda: trials([(c, 0, 42) for c in grid]))
@@ -497,12 +514,12 @@ def execute(job, cfg):
             for width in (456, 640):
                 if remaining < state["benchmark"]["epoch_s"] * (width / 64) ** 2 * 24:
                     break
-                item = dict(
-                    model="HALL-TCN",
-                    width=width,
-                    lr=0.0002,
-                    key=f"HALL-TCN-extra-{width}",
-                )
+                item = {
+                    "model": "HALL-TCN",
+                    "width": width,
+                    "lr": 0.0002,
+                    "key": f"HALL-TCN-extra-{width}",
+                }
                 trials([(item, 0, 42)])
                 remaining = clocks.get("limit", cfg["compute_seconds"]) - read_or(
                     dest / "clock.json", {}
@@ -510,9 +527,11 @@ def execute(job, cfg):
 
     stage("walk-forward", walk)
     stage("report", lambda: state.update(ranking=ct.ranking(state["results"])))
-    return dict(
-        snapshot=m["id"], trials=len(state["results"]), errors=len(state["errors"])
-    )
+    return {
+        "snapshot": m["id"],
+        "trials": len(state["results"]),
+        "errors": len(state["errors"]),
+    }
 
 
 def child(job):
@@ -539,14 +558,14 @@ def child(job):
         try:
             result = execute(job, json.loads(cfg))
             store.save(
-                folder(job) / "exit.json", dict(status="completed", result=result)
+                folder(job) / "exit.json", {"status": "completed", "result": result}
             )
         except Halt as exc:
-            store.save(folder(job) / "exit.json", dict(status=str(exc)))
+            store.save(folder(job) / "exit.json", {"status": str(exc)})
         except Exception as exc:
             store.save(
                 folder(job) / "exit.json",
-                dict(status="failed", error=f"{type(exc).__name__}: {exc}"),
+                {"status": "failed", "error": f"{type(exc).__name__}: {exc}"},
             )
             raise
 

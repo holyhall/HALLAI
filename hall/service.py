@@ -50,9 +50,16 @@ async def lifespan(app):
 
         async def supervise_worker():
             nonlocal proc
+            from .campaign_worker import kill_tree
+
             restarts = []
+            launched = time.time()
             while True:
                 await asyncio.sleep(2)
+                beat = store.STATE / "heartbeat.json"
+                seen = max(launched, beat.stat().st_mtime if beat.exists() else 0)
+                if proc.poll() is None and time.time() - seen > 90:
+                    await asyncio.to_thread(kill_tree, proc)
                 if proc.poll() is not None:
                     restarts = [t for t in restarts if time.monotonic() - t < 300]
                     if len(restarts) >= 3:
@@ -63,6 +70,7 @@ async def lifespan(app):
                         return
                     restarts.append(time.monotonic())
                     proc = spawn()
+                    launched = time.time()
 
         watch = asyncio.create_task(supervise_worker())
     try:
@@ -76,8 +84,9 @@ async def lifespan(app):
             try:
                 await asyncio.to_thread(proc.wait, 20)
             except subprocess.TimeoutExpired:
-                proc.terminate()
-                await asyncio.to_thread(proc.wait)
+                from .campaign_worker import kill_tree
+
+                await asyncio.to_thread(kill_tree, proc)
 
 
 app = FastAPI(

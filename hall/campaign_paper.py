@@ -36,11 +36,11 @@ def observe(symbol, tick):
             "limit": 180,
         }
         result[kind] = get("fapi/v1/" + kind, params)
-    result["fundingRate"] = get("fapi/v1/fundingRate", dict(symbol=symbol, limit=8))
+    result["fundingRate"] = get("fapi/v1/fundingRate", {"symbol": symbol, "limit": 8})
     result["metrics"] = get(
-        "futures/data/openInterestHist", dict(symbol=symbol, period="5m", limit=48)
+        "futures/data/openInterestHist", {"symbol": symbol, "period": "5m", "limit": 48}
     )
-    return dict(received=time.time(), rows=result)
+    return {"received": time.time(), "rows": result}
 
 
 def unpack(tape):
@@ -67,19 +67,19 @@ def unpack(tape):
         aux[kind] = dict(time=t, available_at=t + 60, **values)
     funding = raw["fundingRate"]
     t = np.array([int(r["fundingTime"]) for r in funding], dtype="int64")
-    aux["fundingRate"] = dict(
-        time=t // 1000,
-        available_at=(t + 999) // 1000,
-        rate=np.array([float(r["fundingRate"]) for r in funding]),
-        mark=np.array([float(r["markPrice"]) for r in funding]),
-    )
+    aux["fundingRate"] = {
+        "time": t // 1000,
+        "available_at": (t + 999) // 1000,
+        "rate": np.array([float(r["fundingRate"]) for r in funding]),
+        "mark": np.array([float(r["markPrice"]) for r in funding]),
+    }
     oi = raw["metrics"]
     t = np.array([int(r["timestamp"]) // 1000 for r in oi], dtype="int64")
-    aux["metrics"] = dict(
-        time=t,
-        available_at=t + 300,
-        oi=np.array([float(r["sumOpenInterest"]) for r in oi]),
-    )
+    aux["metrics"] = {
+        "time": t,
+        "available_at": t + 300,
+        "oi": np.array([float(r["sumOpenInterest"]) for r in oi]),
+    }
     return aux["klines"], aux
 
 
@@ -135,12 +135,12 @@ def run(job, cfg, log, boundary):
             if obs["origin"] + 300 == t + 60:
                 obs["actual"] = 10000 * np.log(b["close"][i] / obs["price"])
         observations.append(
-            dict(
-                origin=t + 60,
-                received=tape["received"],
-                price=float(b["close"][i]),
-                prediction=p,
-            )
+            {
+                "origin": t + 60,
+                "received": tape["received"],
+                "price": float(b["close"][i]),
+                "prediction": p,
+            }
         )
 
     path = dest / "tape.jsonl"
@@ -158,7 +158,7 @@ def run(job, cfg, log, boundary):
         with path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(tape) + "\n")
         consume(tape)
-        log("paper_tick", dict(bars=len(observations), model=frozen["candidate"]))
+        log("paper_tick", {"bars": len(observations), "model": frozen["candidate"]})
         if ledger.interrupted:
             break
         for _ in range(60):
@@ -167,7 +167,7 @@ def run(job, cfg, log, boundary):
             boundary()
             time.sleep(1)
     result = export_result(
-        dest, ledger, c, "campaign-paper", job, dict(dataset=frozen["snapshot"])
+        dest, ledger, c, "campaign-paper", job, {"dataset": frozen["snapshot"]}
     )
     report = store.read(dest / "report.json")
     errors = [abs(o["prediction"] - o["actual"]) for o in observations if "actual" in o]

@@ -28,7 +28,7 @@ def candidates(cfg):
     if not small:
         grid += [(m, w, lr / 3) for m, w, lr in grid]
     return [
-        dict(model=m, width=w, lr=lr, key=f"{m}-{w}-{lr:.6f}")
+        {"model": m, "width": w, "lr": lr, "key": f"{m}-{w}-{lr:.6f}"}
         for m, w, lr in grid
         if m in cfg["models"]
     ]
@@ -51,7 +51,7 @@ def config(m, c, seed, small, batch):
     )
 
 
-def benchmark(s, m, tick, grid=None):
+def benchmark(s, m, tick, grid=None, dest=None):
     import torch
 
     from .neural import Network, objective
@@ -63,14 +63,15 @@ def benchmark(s, m, tick, grid=None):
         torch.cuda.set_per_process_memory_fraction(limit.vram_fraction)
         devices.append("cuda")
     probes = []
+    verified = {}
     for device in devices:
         configurations = (
-            [dict(model="HALL-TCN", width=64)]
+            [{"model": "HALL-TCN", "width": 64}]
             if device == "cpu"
             else list(
                 {
                     (c["model"], c["width"]): c
-                    for c in (grid or [dict(model="HALL-TCN", width=64)])
+                    for c in (grid or [{"model": "HALL-TCN", "width": 64}])
                 }.values()
             )
         )
@@ -110,28 +111,48 @@ def benchmark(s, m, tick, grid=None):
                 if device == "cuda":
                     torch.cuda.synchronize()
                 seconds = time.perf_counter() - start
+                if dest and device not in verified:
+                    from .neural import checkpoint
+
+                    path = dest / f"benchmark-{device}.pt"
+                    checkpoint(
+                        path,
+                        {
+                            "model": net.state_dict(),
+                            "optimizer": opt.state_dict(),
+                            "scaler": scaler.state_dict(),
+                            "config": c.model_dump(),
+                        },
+                    )
+                    restored = torch.load(path, map_location=device, weights_only=True)
+                    if not all(
+                        torch.equal(value, restored["model"][key])
+                        for key, value in net.state_dict().items()
+                    ):
+                        raise ValueError("Не прошла контрольная загрузка benchmark")
+                    verified[device] = path.name
                 probes.append(
-                    dict(
-                        device=device,
-                        model=c.model,
-                        width=c.width,
-                        batch=batch,
-                        samples_s=4 * batch / seconds,
-                        epoch_s=len(s.splits["train"]) * seconds / (4 * batch),
-                        vram_mib=torch.cuda.max_memory_reserved() / 2**20
+                    {
+                        "device": device,
+                        "model": c.model,
+                        "width": c.width,
+                        "batch": batch,
+                        "samples_s": 4 * batch / seconds,
+                        "epoch_s": len(s.splits["train"]) * seconds / (4 * batch),
+                        "vram_mib": torch.cuda.max_memory_reserved() / 2**20
                         if device == "cuda"
                         else 0,
-                    )
+                    }
                 )
             except torch.OutOfMemoryError:
                 probes.append(
-                    dict(
-                        device=device,
-                        model=c.model,
-                        width=c.width,
-                        batch=batch,
-                        error="OOM",
-                    )
+                    {
+                        "device": device,
+                        "model": c.model,
+                        "width": c.width,
+                        "batch": batch,
+                        "error": "OOM",
+                    }
                 )
             finally:
                 if device == "cuda":
@@ -143,15 +164,16 @@ def benchmark(s, m, tick, grid=None):
         if p["samples_s"] > per_model.get(key, {}).get("samples_s", 0):
             per_model[key] = p
     best = per_model.get("HALL-TCN-64") or valid[0]
-    return dict(
-        probes=probes,
-        by_model=per_model,
-        device=best["device"],
-        batch=best["batch"],
-        epoch_s=best["epoch_s"],
-        hardware=resources.probe(),
-        gpu=torch.cuda.get_device_name(0) if "cuda" in devices else None,
-    )
+    return {
+        "probes": probes,
+        "verified_checkpoints": verified,
+        "by_model": per_model,
+        "device": best["device"],
+        "batch": best["batch"],
+        "epoch_s": best["epoch_s"],
+        "hardware": resources.probe(),
+        "gpu": torch.cuda.get_device_name(0) if "cuda" in devices else None,
+    }
 
 
 def evaluate(b, ix, pred, cfg, mult):
@@ -239,23 +261,23 @@ def evaluate(b, ix, pred, cfg, mult):
         * (b["open"][int(ix[-1]) + 6] / b["open"][int(ix[0]) + 1] - 1)
     )
     reliable = complete and not out["interrupted"] and not out["open_position"]
-    return dict(
-        trades=out["closed"],
-        gross=float(out["gross"]) + costs,
-        net=float(out["closed_pnl"]) if reliable else None,
-        drawdown=out["max_drawdown"] if reliable else None,
-        turnover=float(out["turnover"]),
-        profit_factor=out["profit_factor"] if reliable else None,
-        sharpe=sharpe if reliable else None,
-        fees=float(out["closed_fees"]),
-        funding=float(out["funding"]) if complete else None,
-        execution_cost=costs,
-        exposure=out["exposure"],
-        buy_hold_gross_equal_exposure=float(ref),
-        no_trade_net=0,
-        seconds=int(duration),
-        complete=reliable,
-        curve=[
+    return {
+        "trades": out["closed"],
+        "gross": float(out["gross"]) + costs,
+        "net": float(out["closed_pnl"]) if reliable else None,
+        "drawdown": out["max_drawdown"] if reliable else None,
+        "turnover": float(out["turnover"]),
+        "profit_factor": out["profit_factor"] if reliable else None,
+        "sharpe": sharpe if reliable else None,
+        "fees": float(out["closed_fees"]),
+        "funding": float(out["funding"]) if complete else None,
+        "execution_cost": costs,
+        "exposure": out["exposure"],
+        "buy_hold_gross_equal_exposure": float(ref),
+        "no_trade_net": 0,
+        "seconds": int(duration),
+        "complete": reliable,
+        "curve": [
             [int(times[k]), round(float(curve[k]), 5)]
             for k in np.unique(
                 np.linspace(0, len(times) - 1, min(90, len(times)), dtype=int)
@@ -263,7 +285,7 @@ def evaluate(b, ix, pred, cfg, mult):
         ]
         if reliable
         else [],
-    )
+    }
 
 
 def score(b, s, ix, pred, cfg):
@@ -274,16 +296,16 @@ def score(b, s, ix, pred, cfg):
     zero = float(np.abs(actual).mean())
     base = evaluate(b, ix, pred, cfg, 1)
     stress = evaluate(b, ix, pred, cfg, 2)
-    return dict(
-        rows=len(ix),
-        start=int(b["available_at"][ix[0]]),
-        end=int(b["available_at"][ix[-1]]),
-        mae=mae,
-        zero_mae=zero,
-        delta=mae - zero,
-        finance=base,
-        stress_net=stress["net"],
-    )
+    return {
+        "rows": len(ix),
+        "start": int(b["available_at"][ix[0]]),
+        "end": int(b["available_at"][ix[-1]]),
+        "mae": mae,
+        "zero_mae": zero,
+        "delta": mae - zero,
+        "finance": base,
+        "stress_net": stress["net"],
+    }
 
 
 def trial(dest, m, b, s, names, cand, fold, seed, cfg, batch, log, tick):
@@ -296,22 +318,22 @@ def trial(dest, m, b, s, names, cand, fold, seed, cfg, batch, log, tick):
     tag = cand["model"]
     c = config(
         m,
-        cand if tag != "Momentum" else dict(model="Zero"),
+        cand if tag != "Momentum" else {"model": "Zero"},
         seed,
         cfg["profile"] == "Smoke",
         batch,
     )
     store.save(
         dest / "preprocess.json",
-        dict(
-            version=cd.FEATURE_VERSION,
-            snapshot=m["id"],
-            features=names,
-            mean=s.mean.tolist(),
-            scale=s.scale.tolist(),
-            bounds=s.bounds,
-            config=c.model_dump(),
-        ),
+        {
+            "version": cd.FEATURE_VERSION,
+            "snapshot": m["id"],
+            "features": names,
+            "mean": s.mean.tolist(),
+            "scale": s.scale.tolist(),
+            "bounds": s.bounds,
+            "config": c.model_dump(),
+        },
     )
     ix = s.splits["evaluation"]
     info = {}
@@ -331,7 +353,7 @@ def trial(dest, m, b, s, names, cand, fold, seed, cfg, batch, log, tick):
             else:
                 from .trees import fit_trees
 
-                models = fit_trees(c, s)
+                models = fit_trees(c, s, threads=resources.budget().cpu_threads)
             pred = research.linear_predict(models, s.x[ix])[0][0]
             joblib.dump(models, dest / "model.joblib")
     return dict(
@@ -359,12 +381,12 @@ def ranking(rows):
             for f in {r["fold"] for r in items}
         }
         result.append(
-            dict(
-                candidate=candidate,
-                folds=len(folds),
-                trials=len(items),
-                delta=float(np.mean(list(folds.values()))),
-                all_better=bool(len(folds) == 3 and max(folds.values()) < 0),
-            )
+            {
+                "candidate": candidate,
+                "folds": len(folds),
+                "trials": len(items),
+                "delta": float(np.mean(list(folds.values()))),
+                "all_better": bool(len(folds) == 3 and max(folds.values()) < 0),
+            }
         )
     return sorted(result, key=lambda r: (-r["folds"], r["delta"], r["candidate"]))

@@ -117,7 +117,7 @@ type Detail = Item & {
     gpu?: string
     probes: { device: string; samples_s?: number }[]
   }
-  ranking?: { candidate: string; folds: number; delta: number }[]
+  ranking?: { candidate: string; folds: number; trials: number; delta: number }[]
   frozen?: { candidate: string }
   holdout_result?: { mae: number; rows: number }
   holdout_start?: number
@@ -126,6 +126,7 @@ type Detail = Item & {
 }
 type List = {
   items: Item[]
+  logon_shortcut: boolean
   disk_free_gib: number
   budget: { reserve_gib: number; storage_gib: number }
 }
@@ -459,7 +460,7 @@ export function Campaigns() {
                   ],
                   [
                     'VRAM / RAM',
-                    fmt((d.telemetry.vram_mib ?? 0) / 1024, 1) +
+                    fmt(d.telemetry.vram_mib == null ? null : d.telemetry.vram_mib / 1024, 1) +
                       ' / ' +
                       fmt(d.telemetry.ram_gib, 1) +
                       ' ГиБ',
@@ -605,6 +606,32 @@ export function Campaigns() {
               )}
             </div>
           </Panel>
+          {!!d.ranking?.length && (
+            <Panel title="Сравнение на внешних фолдах">
+              <div className="tablewrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Кандидат</th>
+                      <th>Фолды</th>
+                      <th>Прогоны</th>
+                      <th>Средняя Δ MAE к нулю, б.п.</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.ranking.map((r) => (
+                      <tr key={r.candidate}>
+                        <td>{r.candidate}</td>
+                        <td>{r.folds} / 3</td>
+                        <td>{r.trials}</td>
+                        <td>{fmt(r.delta, 4)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          )}
           <Panel title="Отчёты и финальная оценка" extra={<Flag size={16} />}>
             <div className="inside">
               {d.reports.map((s) => (
@@ -678,6 +705,7 @@ export function Campaigns() {
           <p className="campaign-foot">
             <Clock3 size={15} />
             Закрытие вкладки сохраняет работу. Сон и выключение ПК приостанавливают вычисления.
+            Автозапуск при входе: {list?.logon_shortcut ? 'установлен ярлык' : 'выключен'}.
           </p>
         </>
       )}

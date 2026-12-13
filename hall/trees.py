@@ -3,13 +3,13 @@ import numpy as np
 from .research import classes
 
 
-def fit_trees(c, s):
+def fit_trees(c, s, threads=4):
     tr, va = s.splits["train"], s.splits["validation"]
     params = dict(
         n_estimators=150,
         learning_rate=0.04,
         num_leaves=15,
-        n_jobs=4,
+        n_jobs=threads,
         random_state=c.seed,
         verbosity=-1,
     )

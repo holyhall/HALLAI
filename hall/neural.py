@@ -3,7 +3,6 @@
 import hashlib
 import json
 import math
-import os
 import time
 
 import numpy as np
@@ -124,7 +123,9 @@ def checkpoint(path, payload):
     tmp = path.with_suffix(".tmp")
     try:
         torch.save(payload, tmp)
-        os.replace(tmp, path)
+        from .store import replace_file
+
+        replace_file(tmp, path)
     finally:
         tmp.unlink(missing_ok=True)
 

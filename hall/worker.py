@@ -33,12 +33,15 @@ def control(job, action):
     }
     with store.db() as c:
         c.execute("BEGIN IMMEDIATE")
-        row = c.execute("SELECT state FROM jobs WHERE id=?", (job,)).fetchone()
+        row = c.execute("SELECT state,kind FROM jobs WHERE id=?", (job,)).fetchone()
         if row is None:
             raise KeyError("Задача не найдена")
         state = transitions.get(action, {}).get(row[0])
         if not state:
             raise ValueError("Действие недоступно в текущем состоянии")
+        if action == "retry" and row["kind"] == "campaign":
+            (store.STATE / "campaigns" / job / "emergency").unlink(missing_ok=True)
+            c.execute("DELETE FROM meta WHERE key=?", ("recoveries-" + job,))
         c.execute(
             "UPDATE jobs SET state=?,updated=?,error=NULL WHERE id=?",
             (state, time.time(), job),
@@ -73,7 +76,9 @@ def recover():
             previous = c.execute(
                 "SELECT value FROM meta WHERE key=?", (key,)
             ).fetchone()
-            count = int(previous[0]) + 1 if previous else 1
+            count = (int(previous[0]) if previous else 0) + int(
+                row["state"] == "running"
+            )
             state = (
                 "paused"
                 if row["state"] == "pausing"

@@ -41,14 +41,14 @@ def supervise(job, cfg, log, boundary):
     file = dest / "clock.json"
     clock = read_or(
         file,
-        dict(
-            started=time.time(),
-            compute=0.0,
-            download=0.0,
-            limit=cfg["compute_seconds"],
-            wall_limit=cfg["total_seconds"],
-            retries=0,
-        ),
+        {
+            "started": time.time(),
+            "compute": 0.0,
+            "download": 0.0,
+            "limit": cfg["compute_seconds"],
+            "wall_limit": cfg["total_seconds"],
+            "retries": 0,
+        },
     )
     limits = resources.budget()
     while True:
@@ -76,7 +76,8 @@ def supervise(job, cfg, log, boundary):
         last = time.monotonic()
         request = None
         issue = None
-        stage = "download"
+        marker = dest / "stage.txt"
+        stage = marker.read_text(encoding="utf-8") if marker.exists() else "download"
         checkpoint_at = 0
         until = 0
         try:
@@ -119,7 +120,7 @@ def supervise(job, cfg, log, boundary):
                     except Controlled as exc:
                         request = str(exc)
                         clock["reason"] = issue or request
-                        store.save(dest / "interrupt.json", dict(reason=request))
+                        store.save(dest / "interrupt.json", {"reason": request})
                         until = now + 18
                 elif now > until:
                     kill_tree(proc)
@@ -146,6 +147,13 @@ def supervise(job, cfg, log, boundary):
             or f"Процесс завершился с кодом {proc.returncode}"
         )
         store.save(file, clock)
-        log("campaign_restart", dict(attempt=clock["retries"], reason=clock["reason"]))
-        if clock["retries"] > 2:
+        log(
+            "campaign_restart", {"attempt": clock["retries"], "reason": clock["reason"]}
+        )
+        progress = read_or(dest / "progress.json", {})
+        failure_key = progress.get("active") or progress.get("stage", "startup")
+        attempts = clock.setdefault("failures", {})
+        attempts[failure_key] = attempts.get(failure_key, 0) + 1
+        store.save(file, clock)
+        if attempts[failure_key] > 2:
             raise RuntimeError(clock["reason"])

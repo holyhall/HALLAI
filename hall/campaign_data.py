@@ -1,5 +1,7 @@
 """Causal features and purged evaluation blocks for the autonomous laboratory."""
 
+from functools import lru_cache
+
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -12,13 +14,22 @@ WINDOW = 32
 FORWARD = 7
 
 
+@lru_cache(maxsize=8192)
+def checked_hash(path, mtime_ns, size):
+    return futures.filehash(path)
+
+
 def series(m, kind, cutoff, columns):
     tables = []
     for part in m["parts"]:
         if part["kind"] != kind or part["last"] < m["first"] or part["first"] >= cutoff:
             continue
+        path = futures.root() / part["parquet"]
+        stat = path.stat()
+        if checked_hash(path, stat.st_mtime_ns, stat.st_size) != part["parquet_hash"]:
+            raise ValueError(f"Изменилась партиция снимка {path.name}")
         tab = pq.read_table(
-            futures.root() / part["parquet"],
+            path,
             columns=columns,
             filters=[("time", ">=", m["first"]), ("time", "<", cutoff)],
         )
@@ -39,15 +50,15 @@ def closed_bars(b, minutes):
     i = i[i + minutes <= len(t)]
     i = i[t[i + minutes - 1] - t[i] == 60 * (minutes - 1)]
     ix = i[:, None] + np.arange(minutes)
-    return dict(
-        time=t[i],
-        available_at=t[i] + minutes * 60,
-        open=b["open"][i],
-        close=b["close"][i + minutes - 1],
-        high=b["high"][ix].max(1),
-        low=b["low"][ix].min(1),
-        volume=b["volume"][ix].sum(1),
-    )
+    return {
+        "time": t[i],
+        "available_at": t[i] + minutes * 60,
+        "open": b["open"][i],
+        "close": b["close"][i + minutes - 1],
+        "high": b["high"][ix].max(1),
+        "low": b["low"][ix].min(1),
+        "volume": b["volume"][ix].sum(1),
+    }
 
 
 def asof(signal, times, values, max_age):
@@ -151,9 +162,14 @@ def sample(b, x, y, fold, small=False):
     return research.Sample(
         normalized,
         y,
-        dict(train=tr, validation=va, evaluation=ev),
+        {"train": tr, "validation": va, "evaluation": ev},
         mean,
         scale,
         [5],
-        dict(train=[0, inner], inner=[inner, a], evaluation=[a, z], holdout_start=n),
+        {
+            "train": [0, inner],
+            "inner": [inner, a],
+            "evaluation": [a, z],
+            "holdout_start": n,
+        },
     )

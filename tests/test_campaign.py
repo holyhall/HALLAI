@@ -18,12 +18,12 @@ from hall.campaign_worker import exhausted
 
 @pytest.fixture
 def local(tmp_path, monkeypatch):
-    for k, v in dict(
-        ROOT=tmp_path,
-        STATE=tmp_path / ".state",
-        DATA=tmp_path / "data",
-        RUNS=tmp_path / "runs",
-    ).items():
+    for k, v in {
+        "ROOT": tmp_path,
+        "STATE": tmp_path / ".state",
+        "DATA": tmp_path / "data",
+        "RUNS": tmp_path / "runs",
+    }.items():
         monkeypatch.setattr(store, k, v)
     store.init()
 
@@ -43,14 +43,14 @@ def test_budget_recovery_and_resume(local):
     worker.control(job, "cancel")
     worker.recover()
     assert store.jobs()[0]["state"] == "cancelled"
-    c = dict(started=0, wall_limit=100, limit=20, compute=10)
+    c = {"started": 0, "wall_limit": 100, "limit": 20, "compute": 10}
     assert exhausted(c, 99) is None and exhausted(c, 100)
     assert exhausted({**c, "compute": 20}, 50)
 
 
 def test_purged_protocol_and_future_invariance():
     n = 16000
-    b = dict(time=np.arange(n) * 60, split=int(0.85 * n))
+    b = {"time": np.arange(n) * 60, "split": int(0.85 * n)}
     x = np.arange(n * 3, dtype="float32").reshape(n, 3)
     y = x[:, :1]
     samples = [cd.sample(b, x, y, f, True) for f in range(4)]
@@ -71,17 +71,23 @@ def test_purged_protocol_and_future_invariance():
 def test_freeze_and_single_holdout_audit(local):
     job = store.submit("campaign", {})
     dest = campaign.folder(job)
-    item = dict(candidate="Zero", task="Zero_f3_s42", seed=42, model="Zero", fold=3)
+    item = {
+        "candidate": "Zero",
+        "task": "Zero_f3_s42",
+        "seed": 42,
+        "model": "Zero",
+        "fold": 3,
+    }
     store.save(
         dest / "progress.json",
-        dict(
-            stages={"report": {"status": "completed"}},
-            ranking=[dict(candidate="Zero", folds=3)],
-            results=[item],
-            snapshot="fixture-only",
-            code="fixture",
-            config={},
-        ),
+        {
+            "stages": {"report": {"status": "completed"}},
+            "ranking": [{"candidate": "Zero", "folds": 3}],
+            "results": [item],
+            "snapshot": "fixture-only",
+            "code": "fixture",
+            "config": {},
+        },
     )
     store.save(dest / "trials" / item["task"] / "preprocess.json", {})
     with pytest.raises(FileNotFoundError):
@@ -102,8 +108,8 @@ def test_cuda_checkpoint_and_bounded_oom(local, monkeypatch):
         pytest.skip("CUDA отсутствует")
     torch.set_num_threads(2)
     m = data.ingest(data.synthetic(1300), source="fixture", symbol="TEST", step=60)
-    c = ct.config(m, dict(model="HALL-TCN", width=32), 42, True, 32).model_copy(
-        update=dict(epochs=2, device="cuda")
+    c = ct.config(m, {"model": "HALL-TCN", "width": 32}, 42, True, 32).model_copy(
+        update={"epochs": 2, "device": "cuda"}
     )
     rng = np.random.default_rng(42)
     x = rng.normal(size=(500, 14)).astype("float32")
@@ -111,14 +117,14 @@ def test_cuda_checkpoint_and_bounded_oom(local, monkeypatch):
     s = research.Sample(
         x,
         y,
-        dict(train=np.arange(40, 260), validation=np.arange(320, 400)),
+        {"train": np.arange(40, 260), "validation": np.arange(320, 400)},
         x.mean(0),
         x.std(0),
         [5],
         {},
     )
     dest = store.RUNS / "cuda"
-    store.save(dest / "preprocess.json", dict(snapshot=m["id"]))
+    store.save(dest / "preprocess.json", {"snapshot": m["id"]})
     original = neural.Network.forward
     count = [0]
 
@@ -167,7 +173,7 @@ def test_cuda_checkpoint_and_bounded_oom(local, monkeypatch):
 
 
 def test_incomplete_candidates_and_identical_zero():
-    rows = [dict(fold=f, candidate="A", delta=-1) for f in (1, 2)]
+    rows = [{"fold": f, "candidate": "A", "delta": -1} for f in (1, 2)]
     assert not ct.ranking(rows)[0]["all_better"]
-    rows.append(dict(fold=3, candidate="A", delta=np.float32(-0.1)))
+    rows.append({"fold": 3, "candidate": "A", "delta": np.float32(-0.1)})
     assert json.loads(json.dumps(ct.ranking(rows)))[0]["all_better"]

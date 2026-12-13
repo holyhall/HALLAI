@@ -41,18 +41,18 @@ def freeze(job, candidate):
             raw = (trial / name).read_bytes()
             hashes[name] = store.digest(raw)
             store.atomic(dest / "frozen" / name, raw)
-        frozen = dict(
-            candidate=candidate,
-            model=row["model"],
-            task=row["task"],
-            hashes=hashes,
-            at=time.time(),
-            snapshot=state["snapshot"],
-            code=state.get("resumed_code", [state["code"]])[-1],
-            seed=42,
-            fold=3,
-            config=state["config"],
-        )
+        frozen = {
+            "candidate": candidate,
+            "model": row["model"],
+            "task": row["task"],
+            "hashes": hashes,
+            "at": time.time(),
+            "snapshot": state["snapshot"],
+            "code": state.get("resumed_code", [state["code"]])[-1],
+            "seed": 42,
+            "fold": 3,
+            "config": state["config"],
+        }
         store.save(dest / "freeze.json", frozen)
         store.emit(job, "freeze", frozen)
         return frozen
@@ -73,14 +73,14 @@ def request_reveal(job):
                 child,
                 "campaign-holdout",
                 "queued",
-                json.dumps(dict(campaign=job)),
+                json.dumps({"campaign": job}),
                 now,
                 now,
             ),
         )
         con.execute(
             "INSERT INTO meta VALUES(?,?)",
-            (key, json.dumps(dict(job=job, child=child, at=now))),
+            (key, json.dumps({"job": job, "child": child, "at": now})),
         )
         con.execute(
             "INSERT INTO events(job,created,kind,body) VALUES(?,?,?,?)",
@@ -88,10 +88,10 @@ def request_reveal(job):
                 job,
                 now,
                 "holdout-request",
-                json.dumps(dict(child=child, snapshot=frozen["snapshot"])),
+                json.dumps({"child": child, "snapshot": frozen["snapshot"]}),
             ),
         )
-    return dict(id=child, state="queued")
+    return {"id": child, "state": "queued"}
 
 
 def predictor(frozen, pre, artifact):
@@ -172,4 +172,4 @@ def reveal(job, boundary):
         ),
     )
     store.save(dest / "holdout.json", result)
-    return dict(campaign=job, rows=len(ix), mae=result["mae"])
+    return {"campaign": job, "rows": len(ix), "mae": result["mae"]}

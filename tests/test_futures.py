@@ -16,9 +16,13 @@ def test_checked_cache_and_repair(tmp_path, monkeypatch):
     with zipfile.ZipFile(buf, "w") as z:
         z.writestr(stem + ".csv", "1640995200000,1,2,1,2,5,1640995259999,3,4,0,0,0\n")
     raw = buf.getvalue()
-    task = dict(
-        kind="klines", key=stem + ".zip", size=len(raw), etag="v1", day="2022-01-01"
-    )
+    task = {
+        "kind": "klines",
+        "key": stem + ".zip",
+        "size": len(raw),
+        "etag": "v1",
+        "day": "2022-01-01",
+    }
     calls = []
 
     def load(url, *args):
@@ -36,7 +40,12 @@ def test_checked_cache_and_repair(tmp_path, monkeypatch):
     assert f.acquire(task) == r and len(calls) == 2
     (f.root() / r["raw"]).write_bytes(b"damage")
     assert f.acquire(task) == r and len(calls) == 4
-    plan = dict(symbol="BTCUSDT", start=r["first"], end=r["first"] + 60, parts=[r])
+    plan = {
+        "symbol": "BTCUSDT",
+        "start": r["first"],
+        "end": r["first"] + 60,
+        "parts": [r],
+    }
     m = f.verify(plan)
     assert f.verify(plan) == m and m["rows"] == 1
     monkeypatch.setattr(
@@ -55,7 +64,7 @@ def test_checked_cache_and_repair(tmp_path, monkeypatch):
 def test_closed_frames_and_purge():
     t = np.arange(1000) * 60
     v = np.arange(1000) + 1.0
-    bars = dict(time=t, open=v, high=v, low=v, close=v, volume=v)
+    bars = {"time": t, "open": v, "high": v, "low": v, "close": v, "volume": v}
     frame = closed_bars(bars, 60)
     x, ok = asof(t, frame["available_at"], frame["close"], 3600)
     assert not ok[59] and x[60] == 60
