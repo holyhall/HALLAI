@@ -380,4 +380,12 @@ def train_net(c, s, dest, log, boundary):
         parameters=sum(p.numel() for p in model.parameters()),
         epochs=epoch,
         best_validation_loss=best,
+        optimizer_steps=step,
+        effective_batch=c.batch,
+        microbatch=batch,
+        stop_criterion="epoch_limit"
+        if epoch >= c.epochs
+        else "inner_patience"
+        if stale >= c.patience
+        else "time_limit",
     )

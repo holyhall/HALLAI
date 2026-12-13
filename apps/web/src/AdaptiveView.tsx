@@ -46,6 +46,12 @@ export type AdaptiveFields = {
   accesses?: unknown[]
   stopped_at?: number
   stop_reason?: string
+  folds?: {
+    fold: number
+    counts: Record<string, number>
+    times: Record<string, number[]>
+    target_abs_bps: number
+  }[]
   plan?: {
     reserve_fraction: number
     max_trials: number
@@ -60,7 +66,13 @@ type View = AdaptiveFields & {
   created: number
   active?: string
   config: { total_seconds: number }
-  clock: { started?: number; deadline?: number; compute?: number; peak_rss_gib?: number }
+  clock: {
+    limit?: number
+    started?: number
+    deadline?: number
+    compute?: number
+    peak_rss_gib?: number
+  }
   live?: {
     parameters?: number
     architecture?: string
@@ -114,6 +126,8 @@ export function adaptiveDetail(d: {
 }
 export function AdaptiveView({ d }: { d: View }) {
   const [filter, setFilter] = useState(''),
+    [curveId, setCurveId] = useState(''),
+    [equity, setEquity] = useState<[number, number][]>([]),
     [mode, setMode] = useState('best')
   const deadline = d.clock.deadline ?? d.created + d.config.total_seconds,
     now =
@@ -142,6 +156,27 @@ export function AdaptiveView({ d }: { d: View }) {
       value: (mode === 'best' ? best : r.skill!) * 100,
     }
   })
+  const curve = matched.find((r) => r.task === curveId) || matched.at(-1)
+  useEffect(() => {
+    let on = true
+    setEquity([])
+    if (curve?.task) {
+      api<{ finance: { curve: [number, number][] } }>(
+        '/campaigns/' + d.id + '/trials/' + curve.task + '/result.json',
+      )
+        .then((r) => {
+          if (on) setEquity(r.finance.curve)
+        })
+        .catch(() => {})
+    }
+    return () => {
+      on = false
+    }
+  }, [curve?.task, d.id])
+  const etas = rows
+    .map((r) => r.seconds)
+    .filter((s) => s > 0)
+    .sort((a, b) => a - b)
   const numVal = (v: number | undefined) => (v == null ? '—' : num(v, 2))
   const remainder = Math.max(0, deadline - now),
     runTime = now - (d.clock.started ?? d.created),
@@ -162,7 +197,7 @@ export function AdaptiveView({ d }: { d: View }) {
               ['Вычисления worker', sec(d.clock.compute)],
               [
                 'Резерв подтверждения и отчёта',
-                sec((deadline - (d.clock.started ?? d.created)) * (p?.reserve_fraction ?? 0.09)),
+                sec((d.clock.limit ?? d.config.total_seconds) * (p?.reserve_fraction ?? 0.09)),
               ],
               ['Текущий trial', cur?.spec.candidate ?? '—'],
               [
@@ -216,6 +251,42 @@ export function AdaptiveView({ d }: { d: View }) {
             Пауза, сон и закрытие вкладки сохраняют абсолютный срок. Продление добавляет время к
             этой кампании и сохраняет историю отбора.
           </p>
+          {etas.length > 2 && p && d.state === 'running' && (
+            <p>
+              Если следующие прогоны займут столько же, сколько завершённые, за оставшееся время
+              поместится примерно{' '}
+              {Math.min(
+                p.max_trials - ts.length,
+                Math.floor(remainder / etas[Math.floor(etas.length * 0.9)]),
+              )}
+              –
+              {Math.min(
+                p.max_trials - ts.length,
+                Math.floor(remainder / etas[Math.floor(etas.length * 0.1)]),
+              )}{' '}
+              прогонов. Повышение fidelity меняет прогноз.
+            </p>
+          )}
+          <details>
+            <summary>Хронологические фолды и покрытие</summary>
+            {d.folds?.map((f) => (
+              <div key={f.fold}>
+                <b>
+                  Фолд {f.fold} · средняя |доходность| {num(f.target_abs_bps, 2)} б.п.
+                </b>
+                {Object.entries(f.times).map(([k, t]) => (
+                  <p key={k}>
+                    {k} · {f.counts[k]} окон исходного уровня ·{' '}
+                    {t.map((v) => new Date(v * 1000).toISOString()).join(' — ')}
+                  </p>
+                ))}
+              </div>
+            ))}
+            <p>
+              В начале каждого оценочного интервала зарезервированы 64 минуты lookback и 16 минут
+              разогрева, в конце — 7 минут для таргета и исполнения.
+            </p>
+          </details>
           <details>
             <summary>Протокол и история решений · {ds.length}</summary>
             <p>{p?.policy}</p>
@@ -342,6 +413,33 @@ export function AdaptiveView({ d }: { d: View }) {
           ))}
           <details>
             <summary>Кривые по объёму train и абляции</summary>
+            {matched.length > 0 && (
+              <Lines
+                axis="Train-окна"
+                sets={[...new Set(matched.map((r) => r.spec.family))].map((family, i) => {
+                  const data = rows.filter(
+                    (r) =>
+                      r.spec.family === family &&
+                      r.context.evaluation_protocol === matched[0].context.evaluation_protocol &&
+                      ['base', 'volume'].includes(r.spec.candidate.split('/')[1]) &&
+                      r.seed === 42 &&
+                      r.skill != null,
+                  )
+                  const points = [
+                    ...new Map(
+                      data.map((r) => [r.context.train_windows, r.skill! * 100]),
+                    ).entries(),
+                  ]
+                    .sort((a, b) => a[0] - b[0])
+                    .map(([time, value]) => ({ time, value }))
+                  return {
+                    name: family,
+                    color: ['#68cbaa', '#b09df8', '#e4ae74', '#eb8493'][i % 4],
+                    points,
+                  }
+                })}
+              />
+            )}
             {rows
               .filter((r) => r.spec.parent)
               .map((r) => {
@@ -356,6 +454,37 @@ export function AdaptiveView({ d }: { d: View }) {
                   </p>
                 )
               })}
+          </details>
+          <details>
+            <summary>Исторический replay и стоимость исполнения</summary>
+            <select
+              aria-label="Прогон для кривой капитала"
+              value={curve?.task || ''}
+              onChange={(e) => setCurveId(e.target.value)}
+            >
+              {matched.map((r) => (
+                <option key={r.task} value={r.task}>
+                  {r.candidate} · seed {r.seed}
+                </option>
+              ))}
+            </select>
+            {equity.length ? (
+              <Lines
+                sets={[
+                  {
+                    name: 'Виртуальный капитал, USDT',
+                    color: '#68cbaa',
+                    points: equity.map(([time, value]) => ({ time, value })),
+                  },
+                ]}
+              />
+            ) : (
+              <p>Кривая капитала недоступна.</p>
+            )}
+            <p>
+              Комиссии, funding, проскальзывание и стресс ×2 приведены в таблице результатов
+              development.
+            </p>
           </details>
         </div>
       </Panel>

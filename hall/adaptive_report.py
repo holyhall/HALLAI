@@ -42,7 +42,6 @@ def summarize(state):
                 "level": level,
                 "folds": len(values),
                 "trials": len(rows),
-                "delta": -sum(values) / len(values),
                 "mean_skill": sum(values) / len(values),
                 "worst_skill": min(values),
                 "seeds": sorted({r["seed"] for r in rows}),
@@ -122,6 +121,11 @@ def export(job, state, stage, reason=None):
         "funding",
         "execution_cost",
         "parameters",
+        "optimizer_steps",
+        "effective_batch",
+        "microbatch",
+        "stop_criterion",
+        "registry_status",
     ]
     out = io.StringIO()
     w = csv.DictWriter(out, fields, extrasaction="ignore")
@@ -129,8 +133,8 @@ def export(job, state, stage, reason=None):
     for r in rows:
         w.writerow(
             {
-                **r,
                 **r["finance"],
+                **r,
                 "level": r["spec"]["level"],
                 "windows": r["context"]["train_windows"],
                 "protocol": r["context"]["evaluation_protocol"],
@@ -294,6 +298,11 @@ def terminal(job, cfg, reason, message=None):
         state["errors"].append({"task": active, "message": message})
     state.update(stop_reason=reason, stopped_at=time.time(), active=None)
     if reason not in ("paused", "interrupted", "safety_stop"):
+        previous = state["stages"].get(state["stage"], {})
+        if previous.get("status") == "running":
+            previous.update(
+                status="partial" if active else "completed", ended=time.time()
+            )
         state["stage"] = "report"
         state["stages"]["report"] = {"status": "completed", "ended": time.time()}
     export(job, state, "report", reason)

@@ -188,6 +188,12 @@ def execute_adaptive(job, cfg):
         store.emit(job, kind, body)
         if kind in ("epoch", "checkpoint", "resume"):
             state["live"] = {**state.get("live", {}), **body}
+            if kind == "epoch" and state.get("active"):
+                rec = state["tasks"][state["active"]]
+                if body["validation_loss"] <= rec.get("best_loss", float("inf")):
+                    rec.update(
+                        best_loss=body["validation_loss"], best_epoch=body["epoch"]
+                    )
             save()
         tick()
 
@@ -215,6 +221,11 @@ def execute_adaptive(job, cfg):
                 "unpublished_tail_minutes": 0,
                 "attribution": m["attribution"],
                 "source_rows": m["rows"],
+                "feature_availability": {
+                    name: float(x[:, i].mean())
+                    for i, name in enumerate(names)
+                    if name.endswith("_valid") or name.startswith("valid_")
+                },
             },
             features=names,
         )
@@ -330,6 +341,13 @@ def execute_adaptive(job, cfg):
                     len(state["accesses"]),
                 )
                 if selection is None:
+                    state["budget_at_stop"] = {
+                        "remaining_s": remaining(),
+                        "selection_count": len(consumed),
+                        "evaluation_count": len(state["accesses"]),
+                        "reserve_fraction": plan["reserve_fraction"],
+                    }
+                    save()
                     return adaptive_report.terminal(job, cfg, reason)
                 sp = selection["spec"]
                 pending = dict(
@@ -338,6 +356,22 @@ def execute_adaptive(job, cfg):
                     at=time.time(),
                     objective=plan["objective"],
                 )
+                if sp["phase"] != "screening":
+                    pruned = {r["task"] for r in state["pruned"]}
+                    for r in state["results"]:
+                        if (
+                            r["scope"] == "screening"
+                            and r["spec"]["family"] not in ("Zero", "Momentum")
+                            and r["task"] not in selection["screened_in"]
+                            and r["task"] not in pruned
+                        ):
+                            state["pruned"].append(
+                                {
+                                    "task": r["task"],
+                                    "reason": "За пределами трёх семей по screening skill и стоимости",
+                                    "skill": r["skill"],
+                                }
+                            )
                 state["decisions"].append(pending)
                 state["pending"] = pending
                 state["tasks"][sp["id"]] = {
@@ -368,7 +402,7 @@ def execute_adaptive(job, cfg):
                     state["accesses"]
                 ) >= plan["max_evaluation_requests"]:
                     rec.update(status="failed", ended=time.time())
-                    state["pending"] = None
+                    state.update(pending=None, active=None, live={}, queue=[])
                     save()
                     continue
                 state.update(active=key, live={}, queue=[key])

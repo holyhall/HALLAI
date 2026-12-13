@@ -65,6 +65,7 @@ class Campaign(Strict):
     delay_s: int = Field(1, ge=1, le=120)
     threshold_bps: float = Field(1, ge=0, le=100)
     large: bool = False
+    development_scope: Literal["auto", "full", "month"] = "auto"
     fold_count: int = Field(3, ge=3, le=5)
     max_trials: int = Field(80, ge=4, le=160)
     reserve_fraction: float = Field(0.09, ge=0.05, le=0.10)
@@ -78,6 +79,11 @@ class Campaign(Strict):
                 self.symbol != "BTCUSDT"
                 or self.start != date(2022, 1, 1)
                 or self.end not in (None, date(2026, 12, 12))
+                or len(self.models) != len(set(self.models))
+                or (
+                    self.development_scope != "auto"
+                    and self.profile != "Adaptive Custom"
+                )
                 or self.large
             ):
                 raise ValueError(

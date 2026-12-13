@@ -155,6 +155,10 @@ export function Campaigns() {
     [end, setEnd] = useState('')
   const [families, setFamilies] = useState(models),
     [hours, setHours] = useState(6),
+    [developmentScope, setDevelopmentScope] = useState('auto'),
+    [folds, setFolds] = useState(3),
+    [limit, setLimit] = useState(80),
+    [reserve, setReserve] = useState(9),
     [fee, setFee] = useState(4),
     [spread, setSpread] = useState(2),
     [delay, setDelay] = useState(1),
@@ -217,7 +221,11 @@ export function Campaigns() {
         start: profile.includes('Adaptive') ? '2022-01-01' : start,
         end: profile.includes('Adaptive') ? '2026-12-12' : end || null,
         models: families,
+        ...(profile.includes('Adaptive')
+          ? { fold_count: folds, max_trials: limit, reserve_fraction: reserve / 100 }
+          : {}),
         compute_seconds: Math.round(hours * 3600),
+        ...(profile === 'Adaptive Custom' ? { development_scope: developmentScope } : {}),
         fee_bps: fee,
         spread_bps: spread,
         delay_s: delay,
@@ -326,6 +334,18 @@ export function Campaigns() {
                   onChange={(e) => setEnd(e.target.value)}
                 />
               </Field>
+              {profile === 'Adaptive Custom' && (
+                <Field label="История development">
+                  <select
+                    value={developmentScope}
+                    onChange={(e) => setDevelopmentScope(e.target.value)}
+                  >
+                    <option value="auto">По бюджету</option>
+                    <option value="month">Первые 30 дней</option>
+                    <option value="full">Весь открытый development</option>
+                  </select>
+                </Field>
+              )}
               {profile.endsWith('Custom') && (
                 <Field label="Бюджет, часы">
                   <input
@@ -338,6 +358,40 @@ export function Campaigns() {
                     onChange={(e) => setHours(+e.target.value)}
                   />
                 </Field>
+              )}
+              {profile.includes('Adaptive') && (
+                <>
+                  <Field label="Фолды подтверждения">
+                    <input
+                      type="number"
+                      min="3"
+                      max="5"
+                      required
+                      value={folds}
+                      onChange={(e) => setFolds(+e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Лимит испытаний">
+                    <input
+                      type="number"
+                      min="4"
+                      max="160"
+                      required
+                      value={limit}
+                      onChange={(e) => setLimit(+e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Резерв времени, %">
+                    <input
+                      type="number"
+                      min="5"
+                      max="10"
+                      required
+                      value={reserve}
+                      onChange={(e) => setReserve(+e.target.value)}
+                    />
+                  </Field>
+                </>
               )}
               <Field label="Комиссия за сторону, б.п.">
                 <input
@@ -540,7 +594,9 @@ export function Campaigns() {
           <div className="campaign-pair">
             <Panel title="Снимок данных" extra={<Database size={16} />}>
               <div className="inside">
-                <b>Binance Vision · USD-M</b>
+                <b>
+                  Binance Vision · USD-M{adaptiveDetail(d) ? ' · доступные development-данные' : ''}
+                </b>
                 <p>
                   {day(d.quality?.first)} — {day(d.quality?.last)} UTC
                 </p>

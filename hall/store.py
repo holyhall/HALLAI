@@ -69,7 +69,14 @@ def save(path, value):
 
 
 def read(path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    # Windows can briefly deny a new read handle while replacing an existing file.
+    for attempt in range(9):
+        try:
+            return json.loads(path.read_bytes())
+        except PermissionError:
+            if attempt == 8:
+                raise
+            time.sleep(min(0.01 * 2**attempt, 0.25))
 
 
 def digest(content):

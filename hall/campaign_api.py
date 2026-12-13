@@ -97,7 +97,7 @@ def detail(job: str):
             min(left, seconds),
             min(left, seconds * (1 if cfg["profile"] == "Smoke" else 8)),
         ]
-    if (dest / "reports" / "report.json").is_file():
+    if not adaptive and (dest / "reports" / "report.json").is_file():
         state["verdict"] = store.read(dest / "reports" / "report.json")["verdict"]
     allowed = [p.stem for p in (dest / "reports").glob("*.json")]
     return {

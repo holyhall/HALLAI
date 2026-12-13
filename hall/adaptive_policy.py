@@ -40,7 +40,14 @@ BASE = {
 
 def design(cfg, code, audit):
     short = cfg["profile"] == "Adaptive Smoke" or (
-        cfg["profile"] == "Adaptive Custom" and cfg["compute_seconds"] <= 1800
+        cfg["profile"] == "Adaptive Custom"
+        and (
+            cfg.get("development_scope") == "month"
+            or (
+                cfg.get("development_scope", "auto") == "auto"
+                and cfg["compute_seconds"] <= 1800
+            )
+        )
     )
     families = [
         k for k, (m, _, _) in BASE.items() if m in cfg["models"] or m in BASELINES
@@ -161,7 +168,7 @@ def rank(rows, different_family=False):
     out = []
     seen = set()
     for r in ranked:
-        key = r["spec"]["family"] if different_family else r["candidate"]
+        key = r["spec"]["model"] if different_family else r["candidate"]
         if key not in seen:
             seen.add(key)
             out.append(r)
@@ -332,6 +339,10 @@ def proposal(plan, rows, attempted, remaining, estimate, accesses=0):
             "spec": s,
             "reason": why,
             "evidence_skill": ev,
+            "screened_in": [r["task"] for r in screened],
+            "finalists": [r["task"] for r in finalists]
+            if s["phase"] == "confirmation"
+            else [],
             "estimate": [lo, hi],
             "remaining": remaining,
         }, "selected"

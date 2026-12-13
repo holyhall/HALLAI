@@ -188,6 +188,34 @@ def test_deadline_and_extension(job, monkeypatch):
     assert len(new["extensions"]) == 1
 
 
+def test_read_through_atomic_replace(job, monkeypatch):
+    from pathlib import Path
+
+    path = folder(job) / "progress.json"
+    store.save(path, {"stage": "screening"})
+    original = Path.read_bytes
+    calls = []
+
+    def transient(p):
+        calls.append(p)
+        if len(calls) < 3:
+            raise PermissionError("sharing violation")
+        return original(p)
+
+    monkeypatch.setattr(Path, "read_bytes", transient)
+    assert store.read(path)["stage"] == "screening" and len(calls) == 3
+
+
+def test_full_custom_uses_night_development():
+    cfg = Campaign(
+        profile="Adaptive Custom", compute_seconds=300, development_scope="full"
+    ).model_dump()
+    plan = p.design(cfg, "test", {"summary": {}, "campaign": "test"})
+    assert not plan["short"] and plan["limits"][0] == 49152
+    with pytest.raises(ValueError):
+        Campaign(profile="Night Adaptive", development_scope="month")
+
+
 def test_legacy_provenance(job):
     store.save(
         folder(job) / "trials" / "abc" / "preprocess.json",
