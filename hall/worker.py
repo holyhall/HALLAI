@@ -5,9 +5,11 @@ import signal
 import threading
 import time
 import traceback
-from filelock import FileLock, Timeout
+
 import psutil
-from . import store, resources
+from filelock import FileLock, Timeout
+
+from . import resources, store
 
 STOP = threading.Event()
 
@@ -52,7 +54,7 @@ def duplicate(job):
         ).fetchone()
     if not r:
         raise KeyError("Задача не найдена")
-    if r['kind'] in ('holdout','campaign-holdout'):
+    if r["kind"] in ("holdout", "campaign-holdout"):
         raise ValueError("Открытие holdout требует отдельного подтверждения")
     return {
         "id": store.submit(r["kind"], json.loads(r["config"]), r["priority"]),
@@ -63,14 +65,32 @@ def duplicate(job):
 def recover():
     with store.db() as c:
         c.execute("BEGIN IMMEDIATE")
-        campaigns=c.execute("SELECT id,state FROM jobs WHERE kind='campaign' AND state IN ('running','interrupted','pausing')").fetchall()
+        campaigns = c.execute(
+            "SELECT id,state FROM jobs WHERE kind='campaign' AND state IN ('running','interrupted','pausing')"
+        ).fetchall()
         for row in campaigns:
-            key='recoveries-'+row['id']
-            previous=c.execute('SELECT value FROM meta WHERE key=?',(key,)).fetchone()
-            count=int(previous[0]) + 1 if previous else 1
-            state='paused' if row['state']=='pausing' else ('queued' if count<=3 else 'failed')
-            c.execute('INSERT OR REPLACE INTO meta VALUES(?,?)',(key,str(count)))
-            c.execute('UPDATE jobs SET state=?,updated=?,error=? WHERE id=?',(state,time.time(),'Превышен лимит восстановления worker' if state=='failed' else None,row['id']))
+            key = "recoveries-" + row["id"]
+            previous = c.execute(
+                "SELECT value FROM meta WHERE key=?", (key,)
+            ).fetchone()
+            count = int(previous[0]) + 1 if previous else 1
+            state = (
+                "paused"
+                if row["state"] == "pausing"
+                else ("queued" if count <= 3 else "failed")
+            )
+            c.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (key, str(count)))
+            c.execute(
+                "UPDATE jobs SET state=?,updated=?,error=? WHERE id=?",
+                (
+                    state,
+                    time.time(),
+                    "Превышен лимит восстановления worker"
+                    if state == "failed"
+                    else None,
+                    row["id"],
+                ),
+            )
         c.execute(
             "UPDATE jobs SET state=CASE state WHEN 'cancelling' THEN 'cancelled' ELSE 'interrupted' END, updated=? WHERE state IN ('running','pausing','cancelling')",
             (time.time(),),
@@ -92,12 +112,18 @@ def claim():
 
 
 def dispatch(kind, job, cfg, log, boundary):
-    if kind == 'campaign':
+    if kind == "campaign":
         from .campaign_worker import supervise
-        return supervise(job,cfg,log,boundary)
-    if kind == 'campaign-holdout':
+
+        return supervise(job, cfg, log, boundary)
+    if kind == "campaign-paper":
+        from .campaign_paper import run
+
+        return run(job, cfg, log, boundary)
+    if kind == "campaign-holdout":
         from .campaign_final import reveal
-        return reveal(cfg['campaign'],boundary)
+
+        return reveal(cfg["campaign"], boundary)
     if kind == "doctor":
         from .doctor import consistency
 
@@ -158,9 +184,9 @@ def run_one(row):
         if time.monotonic() - checked < 3:
             return
         checked = time.monotonic()
-        if checked-disk_checked >= 60:
-            disk_size=resources.footprint()
-            disk_checked=checked
+        if checked - disk_checked >= 60:
+            disk_size = resources.footprint()
+            disk_checked = checked
         if (
             shutil.disk_usage(store.ROOT).free / 2**30 < budget.reserve_gib
             or disk_size / 2**30 > budget.storage_gib
@@ -170,7 +196,7 @@ def run_one(row):
         if psutil.Process().memory_info().rss / 2**30 > budget.worker_ram_gib:
             limit_reason = "RAM worker"
         snap = store.STATE / "telemetry.json"
-        if row['kind'] in ('train','campaign','campaign-holdout') and snap.exists():
+        if row["kind"] in ("train", "campaign", "campaign-holdout") and snap.exists():
             temp = store.read(snap).get("gpu_temp_c")
             if temp is not None and temp >= budget.gpu_temp_c:
                 limit_reason = "Температура GPU"
@@ -246,6 +272,7 @@ def main():
 
 if __name__ == "__main__":
     from .runtime_log import redirect
+
     store.init()
-    redirect(store.STATE/"queue.log")
+    redirect(store.STATE / "queue.log")
     main()

@@ -50,6 +50,7 @@ import { Inspector, Cache, Calendar } from './Inspector'
 import { ForecastReplay } from './ForecastReplay'
 import { LiveMarket } from './LiveMarket'
 import { Resources, TrialReport, Stress } from './Operations'
+import { Campaigns } from './Campaigns'
 import './style.css'
 
 const sections = [
@@ -64,6 +65,7 @@ const sections = [
   [
     'Исследования',
     [
+      ['Автономное исследование', Cpu],
       ['Студия обучения', Workflow],
       ['Эксперименты', FlaskConical],
       ['Историческая память', Layers3],
@@ -113,7 +115,11 @@ function Clock() {
   )
 }
 function App() {
-  const [page, setPage] = useState<string>(() => localStorage.getItem('hall-page') || 'Обзор'),
+  const [page, setPage] = useState<string>(() =>
+      new URLSearchParams(location.search).has('campaign')
+        ? 'Автономное исследование'
+        : localStorage.getItem('hall-page') || 'Обзор',
+    ),
     [collapsed, setCollapsed] = useState(false)
   const [sets, setSets] = useState<Dataset[]>([]),
     [runs, setRuns] = useState<Run[]>([]),
@@ -380,6 +386,8 @@ function App() {
                         'Котировки reference market и прогнозы обученных моделей.',
                       'Центр данных':
                         'Источники, покрытие и происхождение исследовательских данных.',
+                      'Автономное исследование':
+                        'Кампании, вычислительные бюджеты и проверка моделей на истории USD-M.',
                       'Студия обучения': 'Конфигурация эксперимента, обучение и журнал выполнения.',
                       Эксперименты: 'Сопоставление моделей на хронологических выборках.',
                       Бэктест: 'Оценка прогнозов с задержкой и сценарными издержками.',
@@ -399,6 +407,16 @@ function App() {
               </button>
             )}
           </div>
+          {page === 'Автономное исследование' && <Campaigns />}
+          {page === 'Обзор' &&
+            jobs.some(
+              (j) => j.kind === 'campaign' && ['running', 'queued', 'paused'].includes(j.state),
+            ) && (
+              <button className="notice" onClick={() => navigate('Автономное исследование')}>
+                <Activity size={16} />
+                Открыть текущую исследовательскую кампанию
+              </button>
+            )}
           {error && (
             <div role="alert" className="notice">
               API недоступен · {error}

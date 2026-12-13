@@ -1,11 +1,14 @@
 """Deterministic single-position linear PAPER account in quote currency."""
 
 import csv
-from decimal import Decimal as D, ROUND_HALF_EVEN
 import io
 import time
+from decimal import ROUND_HALF_EVEN
+from decimal import Decimal as D
+
 import numpy as np
-from . import store, data
+
+from . import data, store
 from .config import Scenario
 
 UNIT = D(".00000001")
@@ -119,7 +122,7 @@ class Ledger:
                 / 86400
             )
             if self.settlement is not None:
-                funding = self.settlement(p,t)
+                funding = self.settlement(p, t)
             expense = self.expense(p["quantity"] * exit_price)
             borrow = (
                 p["notional"]

@@ -1,9 +1,13 @@
 """Measured model comparisons on disjoint inner and outer validation periods."""
-from datetime import datetime, timezone
+
 import time
+from datetime import UTC, datetime
+
 import numpy as np
 from pydantic import Field
-from . import campaign_data as cd, research, resources, store
+
+from . import campaign_data as cd
+from . import research, resources, store
 from .config import Scenario, Train
 from .sim import Ledger, dec
 
@@ -13,173 +17,354 @@ class CampaignTrain(Train):
 
 
 def candidates(cfg):
-    small = cfg["profile"]=="Smoke"
-    grid = [("HALL-TCN",64,.001),("HALL-TCN",144,.0006),("HALL-TCN",200,.0004),
-            ("HALL-GRU",96,.001),("HALL-Transformer",80,.0006)]
+    small = cfg["profile"] == "Smoke"
+    grid = [
+        ("HALL-TCN", 64, 0.001),
+        ("HALL-TCN", 144, 0.0006),
+        ("HALL-TCN", 200, 0.0004),
+        ("HALL-GRU", 96, 0.001),
+        ("HALL-Transformer", 80, 0.0006),
+    ]
     if not small:
-        grid += [(m,w,lr/3) for m,w,lr in grid]
-    return [dict(model=m,width=w,lr=lr,key=f"{m}-{w}-{lr:.6f}") for m,w,lr in grid if m in cfg["models"]]
+        grid += [(m, w, lr / 3) for m, w, lr in grid]
+    return [
+        dict(model=m, width=w, lr=lr, key=f"{m}-{w}-{lr:.6f}")
+        for m, w, lr in grid
+        if m in cfg["models"]
+    ]
 
 
-def config(m,c,seed,small,batch):
-    return CampaignTrain(dataset=m["id"],model=c["model"],width=c.get("width",64),lr=c.get("lr",.001),
-                         horizons=[300],window=cd.WINDOW,epochs=1 if small else 8,patience=1 if small else 3,
-                         max_seconds=28800,batch=batch,seed=seed,device="auto")
+def config(m, c, seed, small, batch):
+    return CampaignTrain(
+        dataset=m["id"],
+        model=c["model"],
+        width=c.get("width", 64),
+        lr=c.get("lr", 0.001),
+        horizons=[300],
+        window=cd.WINDOW,
+        epochs=1 if small else 8,
+        patience=1 if small else 3,
+        max_seconds=28800,
+        batch=batch,
+        seed=seed,
+        device="auto",
+    )
 
 
-def benchmark(s,m,tick):
+def benchmark(s, m, tick, grid=None):
     import torch
+
     from .neural import Network, objective
-    limit=resources.budget()
+
+    limit = resources.budget()
     torch.set_num_threads(limit.cpu_threads)
-    devices=["cpu"]
+    devices = ["cpu"]
     if torch.cuda.is_available():
         torch.cuda.set_per_process_memory_fraction(limit.vram_fraction)
         devices.append("cuda")
-    probes=[]
+    probes = []
     for device in devices:
-        for batch in ([16] if device=="cpu" else [32,64,128]):
+        configurations = (
+            [dict(model="HALL-TCN", width=64)]
+            if device == "cpu"
+            else list(
+                {
+                    (c["model"], c["width"]): c
+                    for c in (grid or [dict(model="HALL-TCN", width=64)])
+                }.values()
+            )
+        )
+        for candidate, batch in [
+            (c, b)
+            for c in configurations
+            for b in ([16] if device == "cpu" else [32, 64, 128])
+        ]:
             tick()
             try:
-                c=config(m,dict(model="HALL-TCN"),42,True,batch)
-                net=Network(c,s.x.shape[1]).to(device)
-                opt=torch.optim.AdamW(net.parameters(),lr=c.lr)
-                scaler=torch.amp.GradScaler("cuda",enabled=device=="cuda")
-                ix=np.resize(s.splits["train"],batch)
-                xb=torch.from_numpy(s.x[ix[:,None]+np.arange(1-c.window,1)]).to(device)
-                yb=torch.from_numpy(s.y[ix]).to(device)
-                if device=="cuda":
+                c = config(m, candidate, 42, True, batch)
+                net = Network(c, s.x.shape[1]).to(device)
+                opt = torch.optim.AdamW(net.parameters(), lr=c.lr)
+                scaler = torch.amp.GradScaler(
+                    "cuda", enabled=device == "cuda", init_scale=512.0
+                )
+                ix = np.resize(s.splits["train"], batch)
+                xb = torch.from_numpy(s.x[ix[:, None] + np.arange(1 - c.window, 1)]).to(
+                    device
+                )
+                yb = torch.from_numpy(s.y[ix]).to(device)
+                if device == "cuda":
                     torch.cuda.reset_peak_memory_stats()
                 for step in range(5):
-                    if step==1:
-                        if device=="cuda": torch.cuda.synchronize()
-                        start=time.perf_counter()
+                    if step == 1:
+                        if device == "cuda":
+                            torch.cuda.synchronize()
+                        start = time.perf_counter()
                     opt.zero_grad(set_to_none=True)
-                    with torch.autocast(device,enabled=device=="cuda"):
-                        loss=objective(net(xb),yb)
+                    with torch.autocast(device, enabled=device == "cuda"):
+                        loss = objective(net(xb), yb)
                     if not torch.isfinite(loss):
                         raise ValueError("Benchmark loss NaN/Inf")
                     scaler.scale(loss).backward()
                     scaler.step(opt)
                     scaler.update()
-                if device=="cuda": torch.cuda.synchronize()
-                seconds=time.perf_counter()-start
-                probes.append(dict(device=device,batch=batch,samples_s=4*batch/seconds,
-                                   epoch_s=len(s.splits["train"])*seconds/(4*batch),
-                                   vram_mib=torch.cuda.max_memory_reserved()/2**20 if device=="cuda" else 0))
+                if device == "cuda":
+                    torch.cuda.synchronize()
+                seconds = time.perf_counter() - start
+                probes.append(
+                    dict(
+                        device=device,
+                        model=c.model,
+                        width=c.width,
+                        batch=batch,
+                        samples_s=4 * batch / seconds,
+                        epoch_s=len(s.splits["train"]) * seconds / (4 * batch),
+                        vram_mib=torch.cuda.max_memory_reserved() / 2**20
+                        if device == "cuda"
+                        else 0,
+                    )
+                )
             except torch.OutOfMemoryError:
-                probes.append(dict(device=device,batch=batch,error="OOM"))
+                probes.append(
+                    dict(
+                        device=device,
+                        model=c.model,
+                        width=c.width,
+                        batch=batch,
+                        error="OOM",
+                    )
+                )
             finally:
-                if device=="cuda": torch.cuda.empty_cache()
-    valid=[p for p in probes if "samples_s" in p and p["device"]==devices[-1]]
-    best=max(valid,key=lambda p:p["samples_s"])
-    return dict(probes=probes,device=best["device"],batch=best["batch"],epoch_s=best["epoch_s"],
-                hardware=resources.probe(),gpu=torch.cuda.get_device_name(0) if "cuda" in devices else None)
+                if device == "cuda":
+                    torch.cuda.empty_cache()
+    valid = [p for p in probes if "samples_s" in p and p["device"] == devices[-1]]
+    per_model = {}
+    for p in valid:
+        key = f"{p['model']}-{p['width']}"
+        if p["samples_s"] > per_model.get(key, {}).get("samples_s", 0):
+            per_model[key] = p
+    best = per_model.get("HALL-TCN-64") or valid[0]
+    return dict(
+        probes=probes,
+        by_model=per_model,
+        device=best["device"],
+        batch=best["batch"],
+        epoch_s=best["epoch_s"],
+        hardware=resources.probe(),
+        gpu=torch.cuda.get_device_name(0) if "cuda" in devices else None,
+    )
 
 
-def evaluate(b,ix,pred,cfg,mult):
+def evaluate(b, ix, pred, cfg, mult):
     from functools import lru_cache
-    scenario=Scenario(run="campaign",fee_bps=cfg["fee_bps"]*mult,spread_bps=cfg["spread_bps"]*mult,
-                      delay_s=cfg["delay_s"],threshold_bps=cfg["threshold_bps"],gas_quote=0)
-    funding=b["funding"]
-    mark=b["mark"]
-    ftime=funding["available_at"]
+
+    scenario = Scenario(
+        run="campaign",
+        fee_bps=cfg["fee_bps"] * mult,
+        spread_bps=cfg["spread_bps"] * mult,
+        delay_s=cfg["delay_s"],
+        threshold_bps=cfg["threshold_bps"],
+        gas_quote=0,
+    )
+    funding = b["funding"]
+    mark = b["mark"]
+    ftime = funding["available_at"]
     # Mark of the last fully closed bar at settlement.
-    mx=np.searchsorted(mark["time"]+60,ftime,side="right")-1
-    marks=np.full(len(ftime),np.nan)
-    ok=mx>=0
-    marks[ok]=mark["close"][mx[ok]]
+    mx = np.searchsorted(mark["time"] + 60, ftime, side="right") - 1
+    marks = np.full(len(ftime), np.nan)
+    ok = mx >= 0
+    marks[ok] = mark["close"][mx[ok]]
     if np.any(ok):
-        marks[ok & (ftime-(np.r_[mark["time"],0][mx]+60)>60)]=np.nan
-    amounts=marks*funding["rate"]
-    cum=np.r_[0,np.cumsum(np.nan_to_num(amounts))]
-    unknown=np.r_[0,np.cumsum(~np.isfinite(amounts))]
-    complete=True
+        marks[ok & (ftime - (np.r_[mark["time"], 0][mx] + 60) > 60)] = np.nan
+    amounts = marks * funding["rate"]
+    cum = np.r_[0, np.cumsum(np.nan_to_num(amounts))]
+    unknown = np.r_[0, np.cumsum(~np.isfinite(amounts))]
+    complete = True
+
     @lru_cache(maxsize=256)
     def covered(day):
-        return datetime.fromtimestamp(day*86400,timezone.utc).strftime("%Y-%m") in b["funded_months"]
-    def settlement(pos,t):
+        return (
+            datetime.fromtimestamp(day * 86400, UTC).strftime("%Y-%m")
+            in b["funded_months"]
+        )
+
+    def settlement(pos, t):
         nonlocal complete
-        l,r=np.searchsorted(ftime,[pos["fill"],t],side="right")
-        if unknown[r]!=unknown[l] or not covered(t//86400) or not covered(pos["fill"]//86400):
-            complete=False
-        return dec(pos["sign"])*pos["quantity"]*dec(float(cum[r]-cum[l]))
-    ledger=Ledger(scenario,60,settlement)
-    j=0
-    for i in range(int(ix[0])+1,int(ix[-1])+7):
-        t=int(b["time"][i])
-        ledger.quote(t,float(b["open"][i]),float(b["high"][i-1]),float(b["low"][i-1]))
-        if j<len(ix) and ix[j]+1==i:
-            ledger.signal(t,float(pred[j]))
-            j+=1
-    out=ledger.result()
-    curve=np.array([v["value"] for v in ledger.curve])
-    times=np.array([v["time"] for v in ledger.curve])
+        l, r = np.searchsorted(ftime, [pos["fill"], t], side="right")
+        if (
+            unknown[r] != unknown[l]
+            or not covered(t // 86400)
+            or not covered(pos["fill"] // 86400)
+        ):
+            complete = False
+        return dec(pos["sign"]) * pos["quantity"] * dec(float(cum[r] - cum[l]))
+
+    ledger = Ledger(scenario, 60, settlement)
+    j = 0
+    for i in range(int(ix[0]) + 1, int(ix[-1]) + 7):
+        t = int(b["time"][i])
+        ledger.quote(
+            t, float(b["open"][i]), float(b["high"][i - 1]), float(b["low"][i - 1])
+        )
+        if j < len(ix) and ix[j] + 1 == i:
+            ledger.signal(t, float(pred[j]))
+            j += 1
+    out = ledger.result()
+    curve = np.array([v["value"] for v in ledger.curve])
+    times = np.array([v["time"] for v in ledger.curve])
     # Daily close-to-close equity returns in UTC, only complete days.
-    days=np.where((times%86400)==0)[0]
-    ret=np.diff(np.log(curve[days])) if len(days)>1 and (curve[days]>0).all() and np.all(np.diff(times[days])==86400) else []
-    sharpe=float(np.mean(ret)/np.std(ret,ddof=1)*np.sqrt(365)) if len(ret)>=20 and np.std(ret)>1e-12 else None
-    costs=sum(float(r["quantity"])*(float(r["entry"])+float(r["exit"]))*scenario.spread_bps/20000 for r in ledger.ledger)
-    duration=times[-1]-times[0]
-    ref=scenario.collateral*out["exposure"]*(b["open"][int(ix[-1])+6]/b["open"][int(ix[0])+1]-1)
-    reliable=complete and not out["interrupted"] and not out["open_position"]
-    return dict(trades=out["closed"],gross=float(out["gross"])+costs,net=float(out["closed_pnl"]) if reliable else None,
-                drawdown=out["max_drawdown"] if reliable else None,turnover=float(out["turnover"]),
-                profit_factor=out["profit_factor"] if reliable else None,sharpe=sharpe if reliable else None,
-                fees=float(out["closed_fees"]),funding=float(out["funding"]) if complete else None,execution_cost=costs,
-                exposure=out["exposure"],buy_hold_gross_equal_exposure=float(ref),no_trade_net=0,seconds=int(duration),
-                complete=reliable,curve=[[int(times[k]),round(float(curve[k]),5)] for k in np.unique(np.linspace(0,len(times)-1,min(90,len(times)),dtype=int))] if reliable else [])
+    days = np.where((times % 86400) == 0)[0]
+    ret = (
+        np.diff(np.log(curve[days]))
+        if len(days) > 1
+        and (curve[days] > 0).all()
+        and np.all(np.diff(times[days]) == 86400)
+        else []
+    )
+    sharpe = (
+        float(np.mean(ret) / np.std(ret, ddof=1) * np.sqrt(365))
+        if len(ret) >= 20 and np.std(ret) > 1e-12
+        else None
+    )
+    half = scenario.spread_bps / 20000
+    costs = 0.0
+    for trade in ledger.ledger:
+        sign = 1 if trade["side"] == "LONG" else -1
+        mid_entry = float(trade["entry"]) / (1 + sign * half)
+        mid_exit = float(trade["exit"]) / (1 - sign * half)
+        costs += float(trade["quantity"]) * (mid_entry + mid_exit) * half
+    duration = times[-1] - times[0]
+    ref = (
+        scenario.collateral
+        * out["exposure"]
+        * (b["open"][int(ix[-1]) + 6] / b["open"][int(ix[0]) + 1] - 1)
+    )
+    reliable = complete and not out["interrupted"] and not out["open_position"]
+    return dict(
+        trades=out["closed"],
+        gross=float(out["gross"]) + costs,
+        net=float(out["closed_pnl"]) if reliable else None,
+        drawdown=out["max_drawdown"] if reliable else None,
+        turnover=float(out["turnover"]),
+        profit_factor=out["profit_factor"] if reliable else None,
+        sharpe=sharpe if reliable else None,
+        fees=float(out["closed_fees"]),
+        funding=float(out["funding"]) if complete else None,
+        execution_cost=costs,
+        exposure=out["exposure"],
+        buy_hold_gross_equal_exposure=float(ref),
+        no_trade_net=0,
+        seconds=int(duration),
+        complete=reliable,
+        curve=[
+            [int(times[k]), round(float(curve[k]), 5)]
+            for k in np.unique(
+                np.linspace(0, len(times) - 1, min(90, len(times)), dtype=int)
+            )
+        ]
+        if reliable
+        else [],
+    )
 
 
-def score(b,s,ix,pred,cfg):
+def score(b, s, ix, pred, cfg):
     if not np.isfinite(pred).all():
         raise ValueError("Прогноз NaN/Inf")
-    actual=s.y[ix,0]
-    mae=float(np.abs(pred-actual).mean())
-    zero=float(np.abs(actual).mean())
-    base=evaluate(b,ix,pred,cfg,1)
-    stress=evaluate(b,ix,pred,cfg,2)
-    return dict(rows=len(ix),start=int(b["available_at"][ix[0]]),end=int(b["available_at"][ix[-1]]),
-                mae=mae,zero_mae=zero,delta=mae-zero,finance=base,stress_net=stress["net"])
+    actual = np.asarray(s.y[ix, 0], dtype=np.float64)
+    mae = float(np.abs(pred - actual).mean())
+    zero = float(np.abs(actual).mean())
+    base = evaluate(b, ix, pred, cfg, 1)
+    stress = evaluate(b, ix, pred, cfg, 2)
+    return dict(
+        rows=len(ix),
+        start=int(b["available_at"][ix[0]]),
+        end=int(b["available_at"][ix[-1]]),
+        mae=mae,
+        zero_mae=zero,
+        delta=mae - zero,
+        finance=base,
+        stress_net=stress["net"],
+    )
 
 
-def trial(dest,m,b,s,names,cand,fold,seed,cfg,batch,log,tick):
-    from . import neural
+def trial(dest, m, b, s, names, cand, fold, seed, cfg, batch, log, tick):
     import joblib
     from threadpoolctl import threadpool_limits
-    dest.mkdir(parents=True,exist_ok=True)
-    tag=cand["model"]
-    c=config(m,cand if tag!="Momentum" else dict(model="Zero"),seed,cfg["profile"]=="Smoke",batch)
-    store.save(dest/"preprocess.json",dict(version=cd.FEATURE_VERSION,snapshot=m["id"],features=names,
-               mean=s.mean.tolist(),scale=s.scale.tolist(),bounds=s.bounds,config=c.model_dump()))
-    ix=s.splits["evaluation"]
-    info={}
+
+    from . import neural
+
+    dest.mkdir(parents=True, exist_ok=True)
+    tag = cand["model"]
+    c = config(
+        m,
+        cand if tag != "Momentum" else dict(model="Zero"),
+        seed,
+        cfg["profile"] == "Smoke",
+        batch,
+    )
+    store.save(
+        dest / "preprocess.json",
+        dict(
+            version=cd.FEATURE_VERSION,
+            snapshot=m["id"],
+            features=names,
+            mean=s.mean.tolist(),
+            scale=s.scale.tolist(),
+            bounds=s.bounds,
+            config=c.model_dump(),
+        ),
+    )
+    ix = s.splits["evaluation"]
+    info = {}
     if tag.startswith("HALL"):
-        net,info=neural.train_net(c,s,dest,log,tick)
-        pred=neural.predict_net(net,s.x,ix,c.window,batch)[0][0]
-    elif tag in ("Zero","Momentum"):
-        pred=np.zeros(len(ix)) if tag=="Zero" else np.log(b["close"][ix]/b["close"][ix-5])*10000
+        net, info = neural.train_net(c, s, dest, log, tick)
+        pred = neural.predict_net(net, s.x, ix, c.window, batch)[0][0]
+    elif tag in ("Zero", "Momentum"):
+        pred = (
+            np.zeros(len(ix))
+            if tag == "Zero"
+            else np.log(b["close"][ix] / b["close"][ix - 5]) * 10000
+        )
     else:
         with threadpool_limits(limits=resources.budget().cpu_threads):
-            if tag=="Ridge":
-                models=research.linear_fit(s,"Ridge")
+            if tag == "Ridge":
+                models = research.linear_fit(s, "Ridge")
             else:
                 from .trees import fit_trees
-                models=fit_trees(c,s)
-            pred=research.linear_predict(models,s.x[ix])[0][0]
-            joblib.dump(models,dest/"model.joblib")
-    return dict(**score(b,s,ix,pred,cfg),**info,model=tag,candidate=cand["key"],fold=fold,
-                seed=seed,scope="screening" if fold==0 else "walk-forward",width=cand.get("width"),lr=cand.get("lr"))
+
+                models = fit_trees(c, s)
+            pred = research.linear_predict(models, s.x[ix])[0][0]
+            joblib.dump(models, dest / "model.joblib")
+    return dict(
+        **score(b, s, ix, pred, cfg),
+        **info,
+        model=tag,
+        candidate=cand["key"],
+        fold=fold,
+        seed=seed,
+        scope="screening" if fold == 0 else "walk-forward",
+        width=cand.get("width"),
+        lr=cand.get("lr"),
+    )
 
 
 def ranking(rows):
-    groups={}
+    groups = {}
     for row in rows:
-        if row["fold"]>0:
-            groups.setdefault(row["candidate"],[]).append(row)
-    result=[]
-    for candidate,items in groups.items():
-        folds={f:np.mean([r["delta"] for r in items if r["fold"]==f]) for f in {r["fold"] for r in items}}
-        result.append(dict(candidate=candidate,folds=len(folds),trials=len(items),delta=float(np.mean(list(folds.values()))),
-                           all_better=len(folds)==3 and max(folds.values())<0))
-    return sorted(result,key=lambda r:(-r["folds"],r["delta"],r["candidate"]))
+        if row["fold"] > 0:
+            groups.setdefault(row["candidate"], []).append(row)
+    result = []
+    for candidate, items in groups.items():
+        folds = {
+            f: np.mean([r["delta"] for r in items if r["fold"] == f])
+            for f in {r["fold"] for r in items}
+        }
+        result.append(
+            dict(
+                candidate=candidate,
+                folds=len(folds),
+                trials=len(items),
+                delta=float(np.mean(list(folds.values()))),
+                all_better=bool(len(folds) == 3 and max(folds.values()) < 0),
+            )
+        )
+    return sorted(result, key=lambda r: (-r["folds"], r["delta"], r["candidate"]))

@@ -11,6 +11,7 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
+
 from .research import FEATURES
 
 
@@ -40,7 +41,8 @@ class Network(nn.Module):
         from .cross import COLUMNS
 
         self.embed = nn.Linear(
-            input_features or len(FEATURES) + (len(COLUMNS) if c.companion else 0), c.width
+            input_features or len(FEATURES) + (len(COLUMNS) if c.companion else 0),
+            c.width,
         )
         if c.model == "HALL-TCN":
             self.core = nn.Sequential(*(Residual(c.width, 2**i) for i in range(4)))
@@ -145,7 +147,7 @@ def train_net(c, s, dest, log, boundary):
     model = Network(c, s.x.shape[1]).to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=c.lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=c.epochs)
-    scaler = torch.amp.GradScaler("cuda", enabled=not cpu)
+    scaler = torch.amp.GradScaler("cuda", enabled=not cpu, init_scale=512.0)
     key = hashlib.sha256(
         json.dumps(
             c.model_dump(
@@ -167,7 +169,9 @@ def train_net(c, s, dest, log, boundary):
     def snapshot():
         return dict(
             version=2,
-            cursor=cursor, partial_loss=partial_loss, config=c.model_dump(),
+            cursor=cursor,
+            partial_loss=partial_loss,
+            config=c.model_dump(),
             key=key,
             model=model.state_dict(),
             optimizer=opt.state_dict(),
@@ -201,8 +205,8 @@ def train_net(c, s, dest, log, boundary):
         epoch, step, stale, best, elapsed, batch = (
             state[k] for k in ("epoch", "step", "stale", "best", "elapsed", "batch")
         )
-        cursor, partial_loss = state.get('cursor',0), state.get('partial_loss',0.)
-        log("resume", {"epoch": epoch, "step": step, "cursor":cursor})
+        cursor, partial_loss = state.get("cursor", 0), state.get("partial_loss", 0.0)
+        log("resume", {"epoch": epoch, "step": step, "cursor": cursor})
     else:
         checkpoint(path, snapshot())
     train = Windows(s.x, s.splits["train"], c.window, s.y)
@@ -216,36 +220,51 @@ def train_net(c, s, dest, log, boundary):
         last_save = ts
         last_check = ts
         try:
-            remaining = Windows(s.x,s.splits['train'][cursor:],c.window,s.y)
-            for x, y in DataLoader(remaining, batch_size=batch, generator=torch.Generator()):
-                opt.zero_grad(set_to_none=True)
-                with torch.autocast(device.type, enabled=not cpu):
-                    loss = objective(model(x.to(device)), y.to(device))
-                if not torch.isfinite(loss):
-                    raise ValueError("Loss NaN/Inf")
-                scaler.scale(loss).backward()
-                scaler.unscale_(opt)
-                norm = nn.utils.clip_grad_norm_(
-                    model.parameters(), 1.0, error_if_nonfinite=True
-                )
-                scaler.step(opt)
-                scaler.update()
-                train_sum += loss.item() * len(x)
+            remaining = Windows(s.x, s.splits["train"][cursor:], c.window, s.y)
+            for x, y in DataLoader(
+                remaining, batch_size=c.batch, generator=torch.Generator()
+            ):
+                for overflow in range(6):
+                    opt.zero_grad(set_to_none=True)
+                    loss_sum = 0.0
+                    for xb, yb in zip(x.split(batch), y.split(batch)):
+                        with torch.autocast(device.type, enabled=not cpu):
+                            loss = objective(model(xb.to(device)), yb.to(device))
+                        if not torch.isfinite(loss):
+                            raise ValueError("Loss NaN/Inf")
+                        scaler.scale(loss * (len(xb) / len(x))).backward()
+                        loss_sum += loss.item() * len(xb)
+                    scaler.unscale_(opt)
+                    norm = nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                    if torch.isfinite(norm):
+                        scaler.step(opt)
+                        scaler.update()
+                        break
+                    if cpu or overflow == 5:
+                        raise ValueError(
+                            "Нестабильный градиент после ограниченных попыток AMP"
+                        )
+                    scaler.update(new_scale=max(scaler.get_scale() / 4, 1.0))
+                    log("amp_backoff", dict(step=step, scale=scaler.get_scale()))
+                train_sum += loss_sum
                 step += 1
                 cursor += len(x)
                 partial_loss = train_sum
                 now = time.monotonic()
-                if now-last_check >= 2:
+                if now - last_check >= 2:
                     try:
                         boundary()
                     except Exception:
-                        checkpoint(path,snapshot())
+                        checkpoint(path, snapshot())
                         raise
-                    last_check=now
-                if now-last_save >= 30:
-                    checkpoint(path,snapshot())
-                    last_save=now
-                    log('checkpoint',dict(epoch=epoch,step=step,cursor=cursor,batch=batch))
+                    last_check = now
+                if now - last_save >= 30:
+                    checkpoint(path, snapshot())
+                    last_save = now
+                    log(
+                        "checkpoint",
+                        dict(epoch=epoch, step=step, cursor=cursor, batch=batch),
+                    )
                 if time.monotonic() - ts + elapsed > c.max_seconds:
                     raise TimeoutError(
                         "Исчерпан бюджет времени внутри эпохи; доступен предыдущий checkpoint"
@@ -270,7 +289,11 @@ def train_net(c, s, dest, log, boundary):
             opt.zero_grad(set_to_none=True)
             torch.cuda.empty_cache()
             state = restore()
-            step, cursor, partial_loss = state['step'],state.get('cursor',0),state.get('partial_loss',0.)
+            step, cursor, partial_loss = (
+                state["step"],
+                state.get("cursor", 0),
+                state.get("partial_loss", 0.0),
+            )
             retries += 1
             batch = max(4, batch // 2)
             log("oom", {"batch": batch, "retry": retries})

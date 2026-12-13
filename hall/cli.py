@@ -2,11 +2,12 @@ import argparse
 import asyncio
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
+from pathlib import Path
 from urllib import request
+
 from . import store
 
 URL = "http://127.0.0.1:8765"
@@ -40,14 +41,16 @@ def running():
 
 
 async def serve(port):
-    import uvicorn
     import psutil
+    import uvicorn
     from filelock import FileLock
+
     from .doctor import doctor
 
     with FileLock(store.STATE / "server.lock", timeout=0):
         from .runtime_log import redirect
-        redirect(store.STATE/"station.log")
+
+        redirect(store.STATE / "station.log")
         (store.STATE / "server.stop").unlink(missing_ok=True)
         store.save(
             store.STATE / "server.json",

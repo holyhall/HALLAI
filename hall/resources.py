@@ -2,8 +2,10 @@ import json
 import shutil
 import subprocess
 import time
+
 import psutil
 from pydantic import Field
+
 from . import store
 from .config import Strict
 
@@ -34,7 +36,12 @@ def set_budget(b):
 def footprint():
     return sum(
         p.stat().st_size
-        for root in (store.DATA, store.RUNS, store.STATE / "uploads", store.STATE / "campaigns")
+        for root in (
+            store.DATA,
+            store.RUNS,
+            store.STATE / "uploads",
+            store.STATE / "campaigns",
+        )
         if root.exists()
         for p in root.rglob("*")
         if p.is_file() and not p.name.endswith(".tmp")

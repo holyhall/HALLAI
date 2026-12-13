@@ -1,17 +1,17 @@
 import asyncio
-from contextlib import asynccontextmanager
-from functools import lru_cache
 import csv
 import io
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import time
+from contextlib import asynccontextmanager
+from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, File, Form, Query, Request, UploadFile, HTTPException
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import (
     FileResponse,
     HTMLResponse,
@@ -21,6 +21,7 @@ from fastapi.responses import (
 from fastapi.staticfiles import StaticFiles
 from pydantic import Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+
 from . import data, store, worker
 from .config import Archive, Collector, Scenario, Search, Strict, Train
 from .doctor import hardware
@@ -31,6 +32,7 @@ async def lifespan(app):
     store.init()
     proc = None
     (store.STATE / "worker.stop").unlink(missing_ok=True)
+
     def spawn():
         with (store.STATE / "worker.log").open("a", encoding="utf-8") as log:
             return subprocess.Popen(
@@ -41,28 +43,34 @@ async def lifespan(app):
                 cwd=Path(__file__).resolve().parents[1],
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
+
     watch = None
     if os.environ.get("HALL_NO_WORKER") != "1":
-        proc=spawn()
+        proc = spawn()
+
         async def supervise_worker():
             nonlocal proc
-            restarts=[]
+            restarts = []
             while True:
                 await asyncio.sleep(2)
                 if proc.poll() is not None:
-                    restarts=[t for t in restarts if time.monotonic()-t<300]
-                    if len(restarts)>=3:
-                        store.save(store.STATE/"worker-failure.json",dict(at=time.time(),reason="3 перезапуска за 5 минут"))
+                    restarts = [t for t in restarts if time.monotonic() - t < 300]
+                    if len(restarts) >= 3:
+                        store.save(
+                            store.STATE / "worker-failure.json",
+                            dict(at=time.time(), reason="3 перезапуска за 5 минут"),
+                        )
                         return
                     restarts.append(time.monotonic())
-                    proc=spawn()
-        watch=asyncio.create_task(supervise_worker())
+                    proc = spawn()
+
+        watch = asyncio.create_task(supervise_worker())
     try:
         yield
     finally:
         if watch:
             watch.cancel()
-            await asyncio.gather(watch,return_exceptions=True)
+            await asyncio.gather(watch, return_exceptions=True)
         if proc and proc.poll() is None:
             (store.STATE / "worker.stop").touch()
             try:
@@ -80,6 +88,7 @@ app = FastAPI(
     redoc_url=None,
 )
 from .campaign_api import router as campaign_router
+
 app.include_router(campaign_router)
 app.add_middleware(
     TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "testserver"]
@@ -150,8 +159,9 @@ def live_market(
     symbol: Literal["BTCUSDT", "ETHUSDT"] = "BTCUSDT",
     step: Literal["1", "60", "300"] = "60",
 ):
-    from .sources import poll, normalize_klines
     from urllib.error import URLError
+
+    from .sources import normalize_klines, poll
 
     unit = int(step)
     try:
@@ -547,7 +557,9 @@ def study(identifier: str, category: str):
     return event_study(identifier, category)
 
 
-from . import resources, registry
+from datetime import UTC
+
+from . import registry, resources
 
 
 @app.get("/api/resources")
@@ -619,7 +631,8 @@ def open_holdout(run: str, c: ConfirmHoldout):
 @app.get("/api/datasets/{identifier}/coverage")
 def coverage(identifier: str):
     from collections import Counter
-    from datetime import datetime, timezone
+    from datetime import datetime
+
     import pyarrow.parquet as pq
 
     m = data.manifest(identifier)
@@ -633,7 +646,7 @@ def coverage(identifier: str):
     )
     return [
         {
-            "day": datetime.fromtimestamp(t, timezone.utc).date().isoformat(),
+            "day": datetime.fromtimestamp(t, UTC).date().isoformat(),
             "rows": counts[t],
             "expected": (min(t + 86400, m["end"]) - max(t, m["start"])) // m["step"],
         }
