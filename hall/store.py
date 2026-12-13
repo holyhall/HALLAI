@@ -1,0 +1,90 @@
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import time
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+ROOT = Path(os.environ.get("HALL_HOME", Path(__file__).resolve().parents[1])).resolve()
+STATE, DATA, RUNS = (ROOT / p for p in (".state", "data", "runs"))
+WEB = Path(__file__).resolve().parents[1] / "apps/web/dist"
+
+
+def init():
+    for path in (STATE, DATA, RUNS):
+        path.mkdir(parents=True, exist_ok=True)
+    with db() as c:
+        c.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,kind TEXT,state TEXT,
+          config TEXT,created REAL,updated REAL,error TEXT, result TEXT,priority INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,job TEXT,
+          created REAL,kind TEXT,body TEXT);
+        CREATE INDEX IF NOT EXISTS event_job ON events(job,seq);
+        CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT);
+        PRAGMA user_version=1;
+        """)
+
+
+@contextmanager
+def db():
+    con = sqlite3.connect(STATE / "lab.sqlite", timeout=15)
+    con.row_factory = sqlite3.Row
+    try:
+        with con:
+            yield con
+    finally:
+        con.close()
+
+
+def atomic(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix("." + uuid.uuid4().hex + ".tmp")
+    try:
+        tmp.write_bytes(content)
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def save(path, value):
+    atomic(path, json.dumps(value, ensure_ascii=False, allow_nan=False, indent=2).encode())
+
+
+def read(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def digest(content):
+    return hashlib.sha256(content).hexdigest()
+
+
+def safe_id(identifier):
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,80}", identifier):
+        raise ValueError("Недопустимый идентификатор")
+    return identifier
+
+
+def submit(kind, config, priority=0):
+    identifier = uuid.uuid4().hex[:16]
+    now = time.time()
+    with db() as c:
+        c.execute("INSERT INTO jobs VALUES(?,?,?,?,?,?,NULL,NULL,?)",
+                  (identifier, kind, "queued", json.dumps(config), now, now, priority))
+    return identifier
+
+
+def emit(job, kind, body):
+    with db() as c:
+        c.execute("INSERT INTO events(job,created,kind,body) VALUES(?,?,?,?)",
+                  (job,time.time(),kind,json.dumps(body,ensure_ascii=False,allow_nan=False)))
+
+
+def jobs():
+    with db() as c:
+        rows = c.execute("SELECT * FROM jobs ORDER BY created DESC LIMIT 200").fetchall()
+    return [dict(dict(row), config=json.loads(row["config"]), result=json.loads(row["result"] or "null")) for row in rows]
+
