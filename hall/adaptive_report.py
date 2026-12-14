@@ -56,6 +56,7 @@ def export(job, state, stage, reason=None):
     dest = folder(job)
     clock = read_or(dest / "clock.json", {})
     rows = state["results"]
+    plan = read_or(dest / "plan.json", {})
     ranking = summarize(state)
     proven = [
         r
@@ -69,11 +70,23 @@ def export(job, state, stage, reason=None):
         if proven
         else "Преимущество не подтверждено"
     )
-    state.update(ranking=ranking, verdict=verdict)
+    financial = []
+    if "research_mode" in plan:
+        from .profit_policy import leaderboard
+
+        financial = leaderboard(rows, plan)
+        verdict = (
+            "Положительные результаты на всех запланированных development-проверках. "
+            "Интервалы без поправки на поиск. Финальный holdout закрыт."
+            if any(r["positive_all"] and r["positive_lower_ci_all"] for r in financial)
+            else "Устойчивое финансовое преимущество не подтверждено"
+        )
+    state.update(ranking=ranking, financial_ranking=financial, verdict=verdict)
     details = {k: v for k, v in state.items() if k != "results"}
     details.update(
         clock=clock,
         reason=reason,
+        financial_ranking=financial,
         at=time.time(),
         selection_bias="Все внешние фолды exploratory. 95% интервалы парные, без поправки на поиск.",
         results=[
@@ -81,7 +94,6 @@ def export(job, state, stage, reason=None):
             for r in rows
         ],
     )
-    plan = read_or(dest / "plan.json", {})
     details["plan"] = plan
     details["timings"] = {
         k: sum(r["timings"][k] for r in rows) for k in ("fit", "predict", "replay")
@@ -116,6 +128,11 @@ def export(job, state, stage, reason=None):
         "skill_ci",
         "net",
         "stress_net",
+        "holds",
+        "rejects",
+        "mean_net",
+        "net_return",
+        "net_ci",
         "trades",
         "fees",
         "funding",
@@ -145,10 +162,11 @@ def export(job, state, stage, reason=None):
         f"# {state['config']['profile']} · {job}",
         verdict,
         REASONS.get(reason, reason or "Исследование выполняется"),
-        f"Снимок {state.get('snapshot', '—')}, горизонт 300 с. Источник Binance Vision · CC BY-NC-SA 4.0.",
+        f"Снимок {state.get('snapshot', '—')}, горизонты {plan.get('horizons', [300])} с. Источник Binance Vision · CC BY-NC-SA 4.0.",
         f"Завершено {len(rows)} задач, конфигураций {len({(r['candidate'], r['spec']['level']) for r in rows})}. Эксперименты с разными уровнями fidelity сравниваются раздельно.",
         f"Время завершённых задач {sum(r['seconds'] for r in rows):.1f} с. Уникальных train-окон за задачу до {max((r['context']['train_windows'] for r in rows), default=0):,}.",
-        "Лучшие веса сохраняются по минимальному inner validation loss. Выбор кандидатов основан на парном MAE skill против Zero. Исторический нетто-результат сравнивается отдельно с no-trade (0 USDT).",
+        "Лучшие веса сохраняются по минимальному inner validation loss.",
+        f"Цель отбора — {plan.get('objective', 'paired MAE skill vs Zero')}. Защитный baseline no-trade имеет результат 0 USDT.",
         "|Кандидат|Фолды|Уровень|Средний skill|Худший skill|",
         "|---|---:|---:|---:|---:|",
     ]
@@ -156,6 +174,19 @@ def export(job, state, stage, reason=None):
         mk.append(
             f"|{r['candidate']}|{r['folds']}|{r['level']}|{r['mean_skill']:.4%}|{r['worst_skill']:.4%}|"
         )
+    if financial:
+        mk += [
+            "",
+            "## Финансовая устойчивость",
+            "|Кандидат|Фолды|Fidelity|Средний Net, USDT|Худший Stress Net, USDT|Просадка|Мин. сделок|Все проверки положительны|",
+            "|---|---:|---:|---:|---:|---:|---:|---|",
+        ]
+        for r in financial:
+            mk.append(
+                f"|{r['candidate']}|{r['folds']}|{r['level']}|{r['mean_net']:.4f}|"
+                f"{r['worst_stress_net']:.4f}|{r['max_drawdown']:.2%}|{r['min_trades']}|"
+                f"{'да' if r['positive_all'] else 'нет'}|"
+            )
     mk += [
         "",
         "## Эффект проверенных изменений",

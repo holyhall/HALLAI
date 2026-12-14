@@ -130,16 +130,22 @@ def build_period(m, end, split, cutoff):
     b["mark"] = series(m, "markPriceKlines", end, ["time", "close"])
     b["split"] = split
     b["holdout_time"] = cutoff
-    y = np.full((len(x), 1), np.nan, dtype="float32")
-    y[:-5, 0] = 10000 * np.log(b["close"][5:] / b["close"][:-5])
-    return b, x, y, names
+    return b, x, target(b, 300), names
 
 
-def indices(t, left, right, cap, contiguous, window=WINDOW):
-    i = np.arange(left + window + research.WARMUP, right - FORWARD)
+def target(b, horizon):
+    n = horizon // 60
+    close = b["close"]
+    y = np.full((len(close), 1), np.nan, dtype="float32")
+    y[:-n, 0] = 10000 * np.log(close[n:] / close[:-n])
+    return y
+
+
+def indices(t, left, right, cap, contiguous, window=WINDOW, forward=FORWARD):
+    i = np.arange(left + window + research.WARMUP, right - forward)
     i = i[
-        t[i + FORWARD] - t[i - window - research.WARMUP]
-        == (window + research.WARMUP + FORWARD) * 60
+        t[i + forward] - t[i - window - research.WARMUP]
+        == (window + research.WARMUP + forward) * 60
     ]
     if len(i) < 16:
         raise ValueError("Недостаточно непрерывных баров для фолда")
@@ -167,6 +173,7 @@ def sample(
     eval_window=WINDOW,
     recent=False,
     bounds=None,
+    horizon=300,
 ):
     n = b["split"]
     # Screening has its own early development block; every subsequent outer
@@ -178,11 +185,16 @@ def sample(
     inner = int(a * 0.82)
     t = b["time"]
     cap = train_cap or (256 if small else 49152)
-    tr = indices(t, 0, inner, len(t) if recent else cap, False, window)
+    forward = horizon // 60 + 2
+    tr = indices(t, 0, inner, len(t) if recent else cap, False, window, forward)
     if recent:
         tr = tr[-cap:]
-    va = indices(t, inner, a, inner_cap or (128 if small else 4096), True, eval_window)
-    ev = indices(t, a, z, outer_cap or (512 if small else 32768), True, eval_window)
+    va = indices(
+        t, inner, a, inner_cap or (128 if small else 4096), True, eval_window, forward
+    )
+    ev = indices(
+        t, a, z, outer_cap or (512 if small else 32768), True, eval_window, forward
+    )
     # Statistics use only train rows, fitted once per fold.
     fit = x[tr[0] - window + 1 : inner] if recent else x[:inner]
     mean = fit.mean(0, dtype=np.float64).astype("float32")
@@ -195,7 +207,7 @@ def sample(
         {"train": tr, "validation": va, "evaluation": ev},
         mean,
         scale,
-        [5],
+        [horizon // 60],
         {
             "fold_id": fold,
             "train": [0, inner],

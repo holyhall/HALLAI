@@ -2,6 +2,7 @@
 
 import time
 from datetime import UTC, datetime
+from typing import Literal
 
 import numpy as np
 from pydantic import Field
@@ -9,6 +10,7 @@ from pydantic import Field
 from . import campaign_data as cd
 from . import research, resources, store
 from .config import Scenario, Train
+from .decision import choose, net_interval
 from .sim import Ledger, dec
 
 
@@ -18,6 +20,9 @@ class CampaignTrain(Train):
 
 
 class AdaptiveTrain(CampaignTrain):
+    horizons: list[Literal[300, 900, 1800, 3600]] = Field(
+        default_factory=lambda: [300], min_length=1, max_length=1
+    )
     weight_decay: float = Field(0.01, ge=0, le=1)
     dropout: float = Field(0.1, ge=0, le=0.7)
     min_delta: float = Field(0.0001, ge=0, le=0.1)
@@ -188,7 +193,7 @@ def benchmark(s, m, tick, grid=None, dest=None, *, adaptive=False):
     }
 
 
-def evaluate(b, ix, pred, cfg, mult, tick=lambda: None):
+def evaluate(b, ix, pred, cfg, mult, tick=lambda: None, *, rule=None, probability=None):
     from functools import lru_cache
 
     scenario = Scenario(
@@ -197,6 +202,14 @@ def evaluate(b, ix, pred, cfg, mult, tick=lambda: None):
         spread_bps=cfg["spread_bps"] * mult,
         delay_s=cfg["delay_s"],
         threshold_bps=cfg["threshold_bps"],
+        horizon=cfg.get("horizon", 300),
+        balance=cfg.get("virtual_balance", 10000),
+        collateral=cfg.get("position_size", 100),
+        max_exposure=cfg.get("max_exposure"),
+        max_drawdown=cfg.get("max_drawdown"),
+        max_loss=cfg.get("max_loss"),
+        slippage_bps=cfg.get("slippage_bps", 0) * mult,
+        funding_bps_day=cfg.get("funding_bps_day") or 0,
         gas_quote=0,
     )
     funding = b["funding"]
@@ -232,17 +245,43 @@ def evaluate(b, ix, pred, cfg, mult, tick=lambda: None):
             complete = False
         return dec(pos["sign"]) * pos["quantity"] * dec(float(cum[r] - cum[l]))
 
-    ledger = Ledger(scenario, 60, settlement)
+    ledger = Ledger(
+        scenario,
+        60,
+        settlement if cfg.get("funding_bps_day") is None else None,
+        rule,
+    )
+    end = int(ix[-1]) + 1 + scenario.horizon // 60
+    if end >= b["split"] and rule is not None:
+        raise ValueError("Исполнение достигает закрытой границы")
+    if end >= len(b["time"]):
+        raise ValueError("Недостаточно котировок для закрытия позиции")
+    if rule is not None and rule.volatility_multiple:
+        past_indices = np.maximum(ix[:, None] + np.arange(-16, 1), 0)
+        volatility = (
+            np.std(np.diff(np.log(b["close"][past_indices]), axis=1), axis=1) * 10000
+        )
+    else:
+        volatility = np.zeros(len(ix))
     j = 0
-    for i in range(int(ix[0]) + 1, int(ix[-1]) + 7):
+    start = int(ix[0]) + 1
+    no_trade = rule is not None and not rule.active
+    if no_trade:
+        ledger.holds = len(ix)
+    for i in (start, end) if no_trade else range(start, end + 1):
         if i % 1024 == 0:
             tick()
         t = int(b["time"][i])
         ledger.quote(
             t, float(b["open"][i]), float(b["high"][i - 1]), float(b["low"][i - 1])
         )
-        if j < len(ix) and ix[j] + 1 == i:
-            ledger.signal(t, float(pred[j]))
+        if not no_trade and j < len(ix) and ix[j] + 1 == i:
+            ledger.signal(
+                t,
+                float(pred[j]),
+                volatility=float(volatility[j]),
+                probability=None if probability is None else float(probability[j]),
+            )
             j += 1
     out = ledger.result()
     curve = np.array([v["value"] for v in ledger.curve])
@@ -261,7 +300,7 @@ def evaluate(b, ix, pred, cfg, mult, tick=lambda: None):
         if len(ret) >= 20 and np.std(ret) > 1e-12
         else None
     )
-    half = scenario.spread_bps / 20000
+    half = (scenario.spread_bps / 2 + scenario.slippage_bps) / 10000
     costs = 0.0
     for trade in ledger.ledger:
         sign = 1 if trade["side"] == "LONG" else -1
@@ -272,11 +311,19 @@ def evaluate(b, ix, pred, cfg, mult, tick=lambda: None):
     ref = (
         scenario.collateral
         * out["exposure"]
-        * (b["open"][int(ix[-1]) + 6] / b["open"][int(ix[0]) + 1] - 1)
+        * (b["open"][end] / b["open"][int(ix[0]) + 1] - 1)
     )
     reliable = complete and not out["interrupted"] and not out["open_position"]
     return {
         "trades": out["closed"],
+        "rejects": out["rejects"],
+        "holds": out["holds"],
+        "risk_locked": out["risk_locked"],
+        "mean_net": out["mean_net"] if reliable else None,
+        "net_return": float(out["closed_pnl"]) / scenario.balance if reliable else None,
+        "net_ci": net_interval(ledger.ledger, int(times[0]), int(times[-1]))
+        if reliable and rule is not None
+        else None,
         "gross": float(out["gross"]) + costs,
         "net": float(out["closed_pnl"]) if reliable else None,
         "drawdown": out["max_drawdown"] if reliable else None,
@@ -302,7 +349,7 @@ def evaluate(b, ix, pred, cfg, mult, tick=lambda: None):
     }
 
 
-def score(b, s, ix, pred, cfg, tick=lambda: None):
+def score(b, s, ix, pred, cfg, tick=lambda: None, *, rule=None, probability=None):
     from .trial_metrics import paired_stats
 
     if not np.isfinite(pred).all():
@@ -310,8 +357,8 @@ def score(b, s, ix, pred, cfg, tick=lambda: None):
     actual = np.asarray(s.y[ix, 0], dtype=np.float64)
     mae = float(np.abs(pred - actual).mean())
     zero = float(np.abs(actual).mean())
-    base = evaluate(b, ix, pred, cfg, 1, tick)
-    stress = evaluate(b, ix, pred, cfg, 2, tick)
+    base = evaluate(b, ix, pred, cfg, 1, tick, rule=rule, probability=probability)
+    stress = evaluate(b, ix, pred, cfg, 2, tick, rule=rule, probability=probability)
     return {
         **paired_stats(actual, pred),
         "rows": len(ix),
@@ -322,6 +369,7 @@ def score(b, s, ix, pred, cfg, tick=lambda: None):
         "delta": mae - zero,
         "finance": base,
         "stress_net": stress["net"],
+        "stress_finance": {k: v for k, v in stress.items() if k != "curve"},
     }
 
 
@@ -354,6 +402,7 @@ def trial(
 
     dest.mkdir(parents=True, exist_ok=True)
     tag = cand["model"]
+    profit = cfg.get("research_mode", "prediction") != "prediction"
     c = training or config(
         m,
         cand if tag != "Momentum" else {"model": "Zero"},
@@ -405,29 +454,32 @@ def trial(
         )
     if (
         training is not None
-        and np.max(s.splits["evaluation"]) + cd.FORWARD >= b["split"]
+        and np.max(s.splits["evaluation"]) + c.horizons[0] // 60 + 2 >= b["split"]
     ):
         raise ValueError("Закрытая граница evaluation")
     ix = s.splits["evaluation"]
     info = {}
     logits = quantiles = None
+    inner = s.splits["validation"][-2048:]
+
+    def baseline(indices):
+        return (
+            (
+                np.zeros(len(indices))
+                if tag == "Zero"
+                else np.log(b["close"][indices] / b["close"][indices - 5]) * 10000
+            ),
+            None,
+            None,
+        )
+
     if tag.startswith("HALL"):
         net, info = neural.train_net(c, s, dest, metric, tick)
-        fitted = time.monotonic()
-        if on_eval:
-            on_eval(meta)
-        pred, logits, quantiles = neural.predict_net(
-            net, s.x, ix, c.window, batch, tick
-        )[0]
+
+        def predict(indices):
+            return neural.predict_net(net, s.x, indices, c.window, batch, tick)[0]
     elif tag in ("Zero", "Momentum"):
-        if on_eval:
-            on_eval(meta)
-        fitted = time.monotonic()
-        pred = (
-            np.zeros(len(ix))
-            if tag == "Zero"
-            else np.log(b["close"][ix] / b["close"][ix - 5]) * 10000
-        )
+        predict = baseline
     else:
         with threadpool_limits(limits=resources.budget().cpu_threads):
             if tag == "Ridge":
@@ -436,10 +488,6 @@ def trial(
                 from .trees import fit_trees
 
                 models = fit_trees(c, s, threads=resources.budget().cpu_threads)
-            fitted = time.monotonic()
-            if on_eval:
-                on_eval(meta)
-            pred, logits, quantiles = research.linear_predict(models, s.x[ix])[0]
             joblib.dump(models, dest / "model.joblib")
             if training is not None:
                 reg, clf, _, _ = models[0]
@@ -448,6 +496,50 @@ def trial(
                     "classifier": clf.get_params() if clf is not None else None,
                     "best_iteration": getattr(reg, "best_iteration_", None),
                 }
+
+        def predict(indices):
+            return research.linear_predict(models, s.x[indices])[0]
+
+    temperature = 1.0
+
+    def confidence(prediction, scores):
+        if scores is None:
+            return None
+        probabilities = research.softmax(scores.astype(float) / temperature)
+        return np.where(prediction > 0, probabilities[:, 2], probabilities[:, 0])
+
+    fitted = time.monotonic()
+    rule = None
+    execution = {**cfg, "horizon": c.horizons[0]}
+    if profit:
+        inner_pred, inner_logits, _ = predict(inner)
+        if inner_logits is not None:
+            prefix = len(inner) // 4
+            temperature = research.temperature(
+                inner_logits[:prefix].astype(float),
+                research.classes(s.y[inner[:prefix], 0]),
+            )
+        inner_probability = confidence(inner_pred, inner_logits)
+        rule, calibration = choose(
+            inner,
+            inner_pred,
+            s.y[inner, 0],
+            inner_probability,
+            execution,
+            ix,
+            lambda j, p, prob, action, multiple: evaluate(
+                b, j, p, execution, multiple, tick, rule=action, probability=prob
+            ),
+        )
+        info["decision"] = {
+            **calibration,
+            "inner_start": int(b["available_at"][inner[0]]),
+            "inner_end": int(b["available_at"][inner[-1]]),
+            "direction_temperature": temperature if inner_logits is not None else None,
+        }
+    if on_eval:
+        on_eval(meta)
+    pred, logits, quantiles = predict(ix)
     if training is not None and logits is not None:
         actual = s.y[ix, 0].astype(float)
         stats = research.metrics(
@@ -460,6 +552,16 @@ def trial(
             "pinball": float(np.maximum(tau * err, (tau - 1) * err).mean()),
             "quantile_coverage": (actual[:, None] <= quantiles).mean(0).tolist(),
         }
+        if profit:
+            calibrated = research.metrics(
+                actual,
+                pred,
+                research.softmax(logits.astype(float) / temperature),
+                quantiles,
+            )
+            info["probabilistic"]["calibrated"] = {
+                k: calibrated[k] for k in ("ece", "brier", "log_loss", "reliability")
+            }
     replay_start = time.monotonic()
     if training is not None:
         from io import BytesIO
@@ -468,11 +570,27 @@ def trial(
         arrays = {"available_at": b["available_at"][ix], "forecast_bps": pred}
         if logits is not None:
             arrays.update(logits=logits, quantiles=quantiles)
+        if profit:
+            arrays.update(
+                inner_available_at=b["available_at"][inner],
+                inner_forecast_bps=inner_pred,
+            )
+            if inner_logits is not None:
+                arrays["inner_logits"] = inner_logits
         np.savez_compressed(buffer, **arrays)
         artifact = buffer.getvalue()
         store.atomic(dest / "predictions.npz", artifact)
         info["predictions_sha256"] = store.digest(artifact)
-    scored = score(b, s, ix, pred, cfg, tick)
+    scored = score(
+        b,
+        s,
+        ix,
+        pred,
+        execution,
+        tick,
+        rule=rule,
+        probability=confidence(pred, logits) if profit else None,
+    )
     return dict(
         **scored,
         context=meta,

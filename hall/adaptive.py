@@ -167,6 +167,24 @@ def execute_adaptive(job, cfg):
         )
         plan["continuous"] = cfg["profile"] == "Continuous Adaptive"
         plan["exploration"] = cfg.get("exploration", 0.30)
+        defaults = {
+            "virtual_balance": 10000,
+            "position_size": 100,
+            "max_exposure": None,
+            "max_drawdown": None,
+            "max_loss": None,
+            "slippage_bps": 0,
+            "funding_bps_day": None,
+            "auto_thresholds": True,
+            "min_trades": 10,
+        }
+        plan["execution"].update(
+            {
+                k: cfg.get(k, v)
+                for k, v in defaults.items()
+                if "research_mode" in plan or cfg.get(k, v) != v
+            }
+        )
         plan["memory_records"] = research_memory.sync(exclude=job)
         plan["memory"] = (
             research_memory.prior(plan) if cfg.get("use_memory", True) else []
@@ -185,11 +203,17 @@ def execute_adaptive(job, cfg):
                     sp["fold"],
                     sp["seed"],
                     sp["phase"],
+                    horizon=sp.get("horizon", 300),
                 )["id"]
                 remembered[identity] = {**record, "task": identity}
         plan["remembered_ids"] = list(remembered)
-        plan["prior_rows"] = list(remembered.values())
-        if plan["memory"]:
+        plan["prior_rows"] = [
+            record for record in remembered.values() if record["fold"] == 0
+        ]
+        plan["prior_confirmation_ids"] = [
+            key for key, record in remembered.items() if record["fold"] != 0
+        ]
+        if plan["memory"] and "research_mode" not in plan:
 
             def priority(k):
                 scores = [
@@ -230,7 +254,8 @@ def execute_adaptive(job, cfg):
     state["memory_summary"] = {
         "indexed": plan.get("memory_records", 0),
         "matched": len(plan.get("memory", [])),
-        "reused": len(plan.get("remembered_ids", [])),
+        "reused": len(plan.get("prior_rows", [])),
+        "previous_confirmation": len(plan.get("prior_confirmation_ids", [])),
     }
     state.pop("stop_reason", None)
     state.pop("stopped_at", None)
@@ -299,14 +324,18 @@ def execute_adaptive(job, cfg):
         state.setdefault("preparation_seconds", []).append(time.monotonic() - ts)
         bounds = fold_bounds(len(plan["confirm_folds"]))
 
+        @lru_cache(maxsize=4)
+        def targets(horizon):
+            return y if horizon == 300 else cd.target(b, horizon)
+
         @lru_cache(maxsize=1)
-        def sample(f, cap, scheme, w, recent):
+        def sample(f, cap, scheme, w, recent, horizon=300):
             ix = columns(names, scheme)
             data = x if len(ix) == len(names) else np.ascontiguousarray(x[:, ix])
             result = cd.sample(
                 b,
                 data,
-                y,
+                targets(horizon),
                 f,
                 train_cap=cap,
                 inner_cap=plan["inner"][int(f > 0)],
@@ -315,6 +344,7 @@ def execute_adaptive(job, cfg):
                 eval_window=64,
                 recent=recent,
                 bounds=bounds,
+                horizon=horizon,
             )
             return result, [names[i] for i in ix]
 
@@ -436,7 +466,7 @@ def execute_adaptive(job, cfg):
                             state["pruned"].append(
                                 {
                                     "task": r["task"],
-                                    "reason": "За пределами трёх семей по screening skill и стоимости",
+                                    "reason": "За пределами текущего отбора",
                                     "skill": r["skill"],
                                 }
                             )
@@ -488,7 +518,12 @@ def execute_adaptive(job, cfg):
                 ):
                     raise OSError("Достигнут резерв диска перед trial")
                 s, selected_names = sample(
-                    sp["fold"], sp["cap"], sp["features"], sp["window"], sp["recent"]
+                    sp["fold"],
+                    sp["cap"],
+                    sp["features"],
+                    sp["window"],
+                    sp["recent"],
+                    sp.get("horizon", 300),
                 )
                 probe = bench.get("by_model", {}).get(
                     f"{sp['model']}-{sp['width']}", bench
@@ -496,7 +531,7 @@ def execute_adaptive(job, cfg):
                 c = ct.AdaptiveTrain(
                     dataset=m["id"],
                     model="Zero" if sp["model"] == "Momentum" else sp["model"],
-                    horizons=[300],
+                    horizons=[sp.get("horizon", 300)],
                     **{
                         k: sp[k]
                         for k in (
@@ -584,7 +619,7 @@ def execute_adaptive(job, cfg):
                         "baseline"
                         if sp["family"] in policy.BASELINES and sp["variant"] == "base"
                         else "rejected"
-                        if not policy.eligible(row)
+                        if not policy.eligible(row, plan)
                         else "candidate"
                         if phase == "confirmation"
                         else "experimental"
@@ -614,12 +649,12 @@ def execute_adaptive(job, cfg):
             if (
                 sp["fold"] == 0
                 and sp["family"] not in ("Zero", "Momentum")
-                and not policy.eligible(row)
+                and not policy.eligible(row, plan)
             ):
                 state["pruned"].append(
                     {
                         "task": key,
-                        "reason": "Skill ниже допуска и верхняя граница CI ниже нуля",
+                        "reason": "Результат ниже допуска текущего протокола",
                         "skill": row["skill"],
                     }
                 )

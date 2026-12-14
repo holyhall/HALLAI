@@ -50,12 +50,16 @@ class Collector(Strict):
 
 class Scenario(Strict):
     run: str = Field(pattern=r"^[a-z0-9-]{1,81}$")
-    horizon: Literal[5, 15, 30, 60, 300, 900] = 300
+    horizon: Literal[5, 15, 30, 60, 300, 900, 1800, 3600] = 300
     balance: float = Field(10000, gt=0, le=1e10)
     collateral: float = Field(100, gt=0, le=1e8)
     leverage: float = Field(1, ge=1, le=20)
     fee_bps: float = Field(4, ge=0, le=100)
     spread_bps: float = Field(2, ge=0, le=100)
+    slippage_bps: float = Field(0, ge=0, le=100)
+    max_exposure: float | None = Field(None, gt=0, le=1e10)
+    max_drawdown: float | None = Field(None, gt=0, le=1)
+    max_loss: float | None = Field(None, gt=0, le=1e10)
     funding_bps_day: float = Field(0, ge=-100, le=100)
     gas_quote: float = Field(0.01, ge=0, le=1000)
     # When provided, native gas replaces the quote-denominated network cost.

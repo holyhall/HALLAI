@@ -27,6 +27,7 @@ def protocol(plan):
                 "inner",
                 "outer",
                 "horizon",
+                *(("horizons", "plateau_trials") if "research_mode" in plan else ()),
                 "execution",
                 "environment",
                 "limits",
@@ -82,7 +83,7 @@ def prior(plan):
             r = json.loads(record["evidence"])
             if (
                 r.get("spec")
-                and r["fold"] == 0
+                and (r["fold"] == 0 or "research_mode" in plan)
                 and r["spec"]["family"] in plan["families"]
             ):
                 rows.append(
@@ -93,9 +94,17 @@ def prior(plan):
                         "seconds": r["seconds"],
                         "task": r["task"],
                         "candidate": r["candidate"],
-                        "fold": 0,
+                        "fold": r["fold"],
                         "source": record["campaign"],
                         "exact": record["implementation"] == plan["implementation"],
+                        **(
+                            {
+                                k: r.get(k)
+                                for k in ("finance", "stress_finance", "stress_net")
+                            }
+                            if "research_mode" in plan
+                            else {}
+                        ),
                     }
                 )
     return rows

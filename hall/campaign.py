@@ -73,10 +73,42 @@ class Campaign(Strict):
     use_memory: bool = True
     exploration: float = Field(0.30, ge=0, le=1)
     reserve_fraction: float = Field(0.09, ge=0.05, le=0.10)
+    research_mode: Literal["prediction", "profit", "balanced"] = "prediction"
+    horizons: list[Literal[300, 900, 1800, 3600]] = Field(
+        default_factory=lambda: [300], min_length=1, max_length=4
+    )
+    auto_thresholds: bool = True
+    plateau_trials: int = Field(3, ge=1, le=12)
+    min_trades: int = Field(10, ge=5, le=1000)
+    virtual_balance: float = Field(10000, gt=0, le=1e8)
+    position_size: float = Field(100, gt=0, le=1e7)
+    max_exposure: float | None = Field(None, gt=0, le=1e8)
+    max_drawdown: float | None = Field(None, gt=0, le=1)
+    max_loss: float | None = Field(None, gt=0, le=1e8)
+    slippage_bps: float = Field(0, ge=0, le=50)
+    funding_bps_day: float | None = Field(None, ge=-100, le=100)
 
     @model_validator(mode="after")
     def limits(self):
         from .adaptive_policy import PROFILES
+
+        if self.horizons != sorted(set(self.horizons)):
+            raise ValueError("Горизонты должны идти по возрастанию без повторов")
+        if self.position_size > min(
+            self.virtual_balance, self.max_exposure or self.virtual_balance
+        ):
+            raise ValueError("Размер позиции превышает депозит или лимит экспозиции")
+        if self.research_mode != "prediction":
+            if self.profile not in PROFILES:
+                raise ValueError("Финансовые режимы доступны в Adaptive")
+            if self.max_drawdown is None:
+                self.max_drawdown = 0.10
+            if self.max_exposure is None:
+                self.max_exposure = self.position_size
+        elif self.horizons != [300]:
+            raise ValueError(
+                "Дополнительные горизонты доступны в Profit First и Balanced"
+            )
 
         if self.repeat_until_stopped and self.profile != "Continuous Adaptive":
             raise ValueError("Повтор циклов доступен в непрерывном режиме")
@@ -132,14 +164,27 @@ def read_or(path, default):
 
 
 def version():
+    root = Path(__file__).resolve().parents[1]
     try:
         return subprocess.check_output(
             ["git", "rev-parse", "HEAD"],
-            cwd=Path(__file__).resolve().parents[1],
+            cwd=root,
             text=True,
             timeout=3,
         ).strip()
     except (OSError, subprocess.SubprocessError):
+        git = root / ".git"
+        try:
+            head = (git / "HEAD").read_text(encoding="ascii").strip()
+            if head.startswith("ref: refs/"):
+                ref = head.removeprefix("ref: ")
+                if ".." in Path(ref).parts:
+                    return "unknown"
+                head = (git / ref).read_text(encoding="ascii").strip()
+            if len(head) == 40 and all(c in "0123456789abcdef" for c in head):
+                return head
+        except (OSError, UnicodeError):
+            pass
         return "unknown"
 
 

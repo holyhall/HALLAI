@@ -13,6 +13,7 @@ PROFILES = {
     "Continuous Adaptive": None,
 }
 VERSION = "adaptive-mae/1"
+PROFIT_VERSION = "adaptive-profit/1"
 BASELINES = ("Zero", "Momentum", "Ridge", "LightGBM")
 REFINEMENTS = {
     "volume": "Расширить равномерное покрытие train при прежнем лимите эпох",
@@ -65,7 +66,8 @@ def design(cfg, code, audit):
         families,
         key=lambda k: (k not in BASELINES, -prior_skill(k), list(BASE).index(k)),
     )
-    return {
+    mode = cfg.get("research_mode", "prediction")
+    plan = {
         "version": VERSION,
         "snapshot": SNAPSHOT,
         "sealed_at": SEALED_AT,
@@ -94,6 +96,21 @@ def design(cfg, code, audit):
         "max_evaluation_requests": cfg["max_trials"] * 2,
         "prior_verdict": "Преимущество не подтверждено",
     }
+    if mode != "prediction":
+        plan.update(
+            version=PROFIT_VERSION if mode == "profit" else "adaptive-balanced/1",
+            objective="Чистая доходность и устойчивость к двойным издержкам"
+            if mode == "profit"
+            else "Чистая доходность, стресс и paired MAE skill",
+            policy="Внутренняя калибровка решений, ограниченный поиск, замороженные development-фолды",
+            research_mode=mode,
+            horizons=cfg["horizons"],
+            plateau_trials=cfg["plateau_trials"],
+            min_trades=cfg["min_trades"],
+            max_drawdown=cfg.get("max_drawdown") or 0.1,
+            families=[k for k in BASE if k in families],
+        )
+    return plan
 
 
 def spec(
@@ -105,6 +122,7 @@ def spec(
     seed=42,
     phase="screening",
     parent=None,
+    horizon=300,
 ):
     model, width, lr = BASE[family]
     epochs = plan["epochs"][level]
@@ -145,6 +163,8 @@ def spec(
             config.update(
                 lr=round(lr * 2 ** (4 * u - 2), 8), dropout=round(0.05 + 0.35 * v, 4)
             )
+    if "research_mode" in plan:
+        config["horizon"] = horizon
     identity = fingerprint(
         [
             plan["version"],
@@ -161,14 +181,21 @@ def spec(
         **config,
         id=identity,
         parent=parent,
-        candidate=family + "/" + variant,
+        candidate=family
+        + "/"
+        + variant
+        + (f" · {horizon // 60} мин" if "research_mode" in plan else ""),
         hypothesis=REFINEMENTS.get(
             variant, "Сравнить " + family + " с Zero на согласованном блоке"
         ),
     )
 
 
-def eligible(row):
+def eligible(row, plan=None):
+    if plan and "research_mode" in plan:
+        from .profit_policy import viable
+
+        return viable(row, plan)
     return row["skill"] is not None and (
         row["skill"] >= -0.02 or (row.get("skill_ci") or [-1, -1])[1] >= 0
     )
@@ -198,6 +225,10 @@ def proposal(plan, rows, attempted, remaining, estimate, accesses=0):
         return None, "trial_limit"
     if remaining <= 0:
         return None, "budget_exhausted"
+    if "research_mode" in plan:
+        from .profit_policy import proposal as profit_proposal
+
+        return profit_proposal(plan, rows, attempted, remaining, estimate)
     selected = [
         r
         for r in rows
@@ -355,6 +386,8 @@ def proposal(plan, rows, attempted, remaining, estimate, accesses=0):
 
         for k in sorted(families, key=priority):
             previous = [r for r in observations if r["spec"]["family"] == k]
+            if counts[k] >= 12:
+                continue
             tried = [
                 int(r["spec"]["variant"].split("-")[1])
                 for r in previous

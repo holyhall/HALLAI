@@ -10,6 +10,7 @@ import numpy as np
 
 from . import data, store
 from .config import Scenario
+from .decision import Action, Rule
 
 UNIT = D(".00000001")
 BP = D(10000)
@@ -28,11 +29,12 @@ def render(v):
 
 
 class Ledger:
-    def __init__(self, c, step, settlement=None):
+    def __init__(self, c, step, settlement=None, rule=None):
         self.settlement = settlement
         self.c = c
         self.step = step
         self.balance = money(dec(c.balance))
+        self.initial = self.balance
         self.last_equity = self.balance
         self.peak = self.balance
         self.dd = D(0)
@@ -43,12 +45,18 @@ class Ledger:
         self.curve = []
         self.last = None
         self.interrupted = False
+        self.rule = rule or Rule(c.threshold_bps, c.threshold_bps)
+        self.last_close = None
+        self.risk_locked = False
+        self.holds = 0
 
     def reject(self, t, reason):
         self.decisions.append({"time": t, "reason": reason})
 
     def spread_price(self, p, sign):
-        return p * (1 + sign * dec(self.c.spread_bps) / (2 * BP))
+        return p * (
+            1 + sign * (dec(self.c.spread_bps) / 2 + dec(self.c.slippage_bps)) / BP
+        )
 
     def expense(self, notional):
         network = (
@@ -58,11 +66,20 @@ class Ledger:
         )
         return abs(notional) * dec(self.c.fee_bps) / BP + network
 
-    def signal(self, t, pred, decision=None, observed=None):
-        if self.interrupted or self.pending or self.position:
+    def signal(
+        self, t, pred, decision=None, observed=None, *, volatility=0, probability=None
+    ):
+        if self.interrupted or self.pending or self.position or self.risk_locked:
+            self.holds += 1
             return
-        if abs(pred) <= self.c.threshold_bps:
+        action = self.rule.decide(pred, volatility, probability)
+        if action == Action.HOLD:
             self.reject(t, "Ниже порога")
+            self.holds += 1
+            return
+        if self.last_close is not None and t - self.last_close < self.rule.cooldown_s:
+            self.reject(t, "Интервал после закрытия")
+            self.holds += 1
             return
         observed = t if observed is None else observed
         decision = (
@@ -78,7 +95,7 @@ class Ledger:
             "submit": decision,
             "due": decision + self.c.delay_s,
             "end": t + self.c.horizon,
-            "sign": 1 if pred > 0 else -1,
+            "sign": int(action),
             "prediction": float(pred),
         }
 
@@ -132,8 +149,16 @@ class Ledger:
                 / 86400
             )
             value = self.balance + gross - funding - borrow - expense
-            if t >= p["end"] or ambiguous:
+            risk = (
+                self.c.max_loss is not None
+                and self.initial - value >= dec(self.c.max_loss)
+                or self.c.max_drawdown is not None
+                and self.peak - value >= self.peak * dec(self.c.max_drawdown)
+            )
+            if t >= p["end"] or ambiguous or risk:
                 self.balance = money(value)
+                self.risk_locked |= risk
+                self.last_close = t
                 self.ledger.append(
                     {
                         "origin": p["origin"],
@@ -159,6 +184,8 @@ class Ledger:
                         "close_notional": render(p["quantity"] * exit_price),
                         "reason": "Стресс-граница внутри свечи"
                         if ambiguous
+                        else "Лимит риска"
+                        if risk
                         else "Горизонт",
                     }
                 )
@@ -172,6 +199,10 @@ class Ledger:
             opening = self.expense(notional)
             if t >= p["end"]:
                 self.reject(t, "Поздняя котировка")
+            elif self.c.max_exposure is not None and notional > dec(
+                self.c.max_exposure
+            ):
+                self.reject(t, "Лимит экспозиции")
             elif self.balance < dec(self.c.collateral) + opening:
                 self.reject(t, "Недостаточно виртуального остатка")
             else:
@@ -198,6 +229,8 @@ class Ledger:
             "closed_fees": render(sum((dec(x["fees"]) for x in self.ledger), D(0))),
             "max_drawdown": float(self.dd),
             "rejects": len(self.decisions),
+            "holds": self.holds,
+            "risk_locked": self.risk_locked,
             "open_position": self.position is not None,
             "interrupted": self.interrupted,
             "profit_factor": float(net[net > 0].sum() / losses) if losses > 0 else None,
