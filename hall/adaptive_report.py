@@ -81,6 +81,12 @@ def export(job, state, stage, reason=None):
             if any(r["positive_all"] and r["positive_lower_ci_all"] for r in financial)
             else "Устойчивое финансовое преимущество не подтверждено"
         )
+        if plan.get("version") == "adaptive-intelligence/1":
+            verdict = (
+                "Положительный development с поправкой на число проверяемых кандидатов"
+                if any(r["confirmed_development"] for r in financial)
+                else "Устойчивое финансовое преимущество не подтверждено"
+            )
     state.update(ranking=ranking, financial_ranking=financial, verdict=verdict)
     details = {k: v for k, v in state.items() if k != "results"}
     details.update(

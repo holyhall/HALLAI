@@ -28,6 +28,19 @@ def protocol(plan):
                 "outer",
                 "horizon",
                 *(("horizons", "plateau_trials") if "research_mode" in plan else ()),
+                *(
+                    (
+                        "calibration_windows",
+                        "shadow_windows",
+                        "predictive_budget",
+                        "judge",
+                        "shadow",
+                        "accumulator",
+                        "meta",
+                    )
+                    if plan.get("research_mode") == "intelligence"
+                    else ()
+                ),
                 "execution",
                 "environment",
                 "limits",

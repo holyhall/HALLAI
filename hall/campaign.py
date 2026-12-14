@@ -72,8 +72,17 @@ class Campaign(Strict):
     repeat_until_stopped: bool = False
     use_memory: bool = True
     exploration: float = Field(0.30, ge=0, le=1)
-    reserve_fraction: float = Field(0.09, ge=0.05, le=0.10)
-    research_mode: Literal["prediction", "profit", "balanced"] = "prediction"
+    reserve_fraction: float = Field(0.09, ge=0, le=0.10)
+    research_mode: Literal["prediction", "profit", "balanced", "intelligence"] = (
+        "prediction"
+    )
+    calibration_windows: int = Field(8192, ge=256, le=32768)
+    shadow_windows: int = Field(1024, ge=256, le=4096)
+    predictive_budget: float = Field(0.40, ge=0, le=1)
+    shadow: bool = True
+    meta: bool = True
+    accumulator: bool = False
+    judge: bool = True
     horizons: list[Literal[300, 900, 1800, 3600]] = Field(
         default_factory=lambda: [300], min_length=1, max_length=4
     )
@@ -189,7 +198,10 @@ def version():
 
 
 def compact(row):
-    return {**row, "finance": {k: v for k, v in row["finance"].items() if k != "curve"}}
+    return {
+        **{k: v for k, v in row.items() if k not in ("shadow", "meta")},
+        "finance": {k: v for k, v in row["finance"].items() if k != "curve"},
+    }
 
 
 def exports(dest, stage, state):

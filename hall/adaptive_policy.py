@@ -110,6 +110,21 @@ def design(cfg, code, audit):
             max_drawdown=cfg.get("max_drawdown") or 0.1,
             families=[k for k in BASE if k in families],
         )
+    if mode == "intelligence":
+        plan.update(
+            version="adaptive-intelligence/1",
+            objective="Раздельная прогнозная и экономическая проверка",
+            policy="Разведка Shadow и два пути продвижения. Финальный holdout закрыт.",
+            predictive_budget=cfg["predictive_budget"],
+            judge=cfg["judge"],
+            shadow=cfg["shadow"],
+            accumulator=cfg["accumulator"],
+            meta=cfg["meta"],
+            calibration_windows=cfg["calibration_windows"],
+            shadow_windows=cfg["shadow_windows"],
+        )
+        if not short:
+            plan["inner"] = [cfg["calibration_windows"]] * 2
     return plan
 
 

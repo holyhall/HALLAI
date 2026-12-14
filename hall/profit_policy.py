@@ -51,6 +51,7 @@ def quality(row, plan):
 
 def proposal(plan, rows, attempted, remaining, estimate):
     from .adaptive_policy import BASELINES, spec
+    from .judge import predictive
 
     horizons = plan["horizons"]
     remembered = set(plan.get("remembered_ids", []))
@@ -77,6 +78,51 @@ def proposal(plan, rows, attempted, remaining, estimate):
         key=lambda r: quality(r, plan),
         reverse=True,
     )
+    intelligence = plan.get("version") == "adaptive-intelligence/1"
+    predictive_shortlist = []
+    if intelligence and plan.get("judge") and plan["predictive_budget"] > 0:
+        best_by_model = {}
+        for items in groups.values():
+            for row in items:
+                sp = row["spec"]
+                if sp["family"] in ("Zero", "Momentum") or not predictive(row):
+                    continue
+                previous = best_by_model.get(sp["model"])
+                key = (sp["level"], row["skill_ci"][0], row["skill"], -row["seconds"])
+                if previous is None or key > previous[0]:
+                    best_by_model[sp["model"]] = (key, row)
+        predictive_shortlist = [
+            row
+            for _, row in sorted(
+                best_by_model.values(), key=lambda item: item[0], reverse=True
+            )[:2]
+        ]
+    predictive_slots = int(plan["max_trials"] * plan.get("predictive_budget", 0))
+    used_predictive = sum(
+        r["spec"]["phase"] == "predictive-scale" for r in rows if r["fold"] == 0
+    )
+    for row in predictive_shortlist:
+        sp = row["spec"]
+        if (
+            used_predictive < predictive_slots
+            and sp["level"] < 2
+            and not viable(row, plan)
+        ):
+            screen.append(
+                (
+                    spec(
+                        plan,
+                        sp["family"],
+                        sp["variant"],
+                        sp["level"] + 1,
+                        phase="predictive-scale",
+                        parent=row["task"],
+                        horizon=sp["horizon"],
+                    ),
+                    "Прогнозное продвижение: paired skill и нижняя граница интервала; торговый допуск отдельно",
+                    row,
+                )
+            )
     exploration = plan.get("exploration", 0.3)
     explore = (len(attempted) * 0.61803398875 % 1) < exploration
     refinements = []
@@ -99,7 +145,7 @@ def proposal(plan, rows, attempted, remaining, estimate):
                 stale += 1
         if stale < plan["plateau_trials"]:
             variants = ["regularization", "recent", "no-derivatives"]
-            variants += [f"search-{i}" for i in range(1, 7)]
+            variants += [f"search-{i}" for i in range(1, 4 if intelligence else 7)]
             for variant in variants:
                 child = spec(
                     plan,
@@ -141,6 +187,13 @@ def proposal(plan, rows, attempted, remaining, estimate):
         finalists.append(row)
         if len(finalists) == 2:
             break
+    for row in predictive_shortlist:
+        model = row["spec"]["model"]
+        if len(finalists) >= 2:
+            break
+        if model not in represented:
+            finalists.append(row)
+            represented.add(model)
 
     confirmation = []
     for row in finalists:
@@ -212,7 +265,8 @@ def proposal(plan, rows, attempted, remaining, estimate):
             "reason": reason,
             "evidence_skill": parent["skill"] if parent else None,
             "evidence_net": parent["finance"]["net"] if parent else None,
-            "screened_in": [r["task"] for r in shortlist],
+            "screened_in": [r["task"] for r in shortlist]
+            + [r["task"] for r in predictive_shortlist],
             "finalists": [r["task"] for r in finalists]
             if sp["phase"] == "confirmation"
             else [],
@@ -262,6 +316,17 @@ def leaderboard(rows, plan):
                 "positive_lower_ci_all": observed == expected
                 and len(usable) == len(expected)
                 and all((r["finance"].get("net_ci") or [0])[0] > 0 for r in usable),
+                "confirmed_development": plan.get("version")
+                == "adaptive-intelligence/1"
+                and observed == expected
+                and len(usable) == len(expected)
+                and all(
+                    viable(r, plan)
+                    and (r["finance"].get("adjusted_net_lower") or 0) > 0
+                    and ((r.get("stress_finance") or {}).get("adjusted_net_lower") or 0)
+                    > 0
+                    for r in usable
+                ),
             }
         )
     return sorted(

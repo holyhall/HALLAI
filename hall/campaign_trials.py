@@ -10,7 +10,7 @@ from pydantic import Field
 from . import campaign_data as cd
 from . import research, resources, store
 from .config import Scenario, Train
-from .decision import choose, net_interval
+from .decision import choose, entry_funnel, net_interval
 from .sim import Ledger, dec
 
 
@@ -314,6 +314,16 @@ def evaluate(b, ix, pred, cfg, mult, tick=lambda: None, *, rule=None, probabilit
         * (b["open"][end] / b["open"][int(ix[0]) + 1] - 1)
     )
     reliable = complete and not out["interrupted"] and not out["open_position"]
+    correction = (
+        0.05 / (2 + 4 * len(cfg.get("horizons", [scenario.horizon])))
+        if cfg.get("research_mode") == "intelligence"
+        else None
+    )
+    interval = (
+        net_interval(ledger.ledger, int(times[0]), int(times[-1]), correction)
+        if reliable and rule is not None
+        else None
+    )
     return {
         "trades": out["closed"],
         "rejects": out["rejects"],
@@ -321,9 +331,23 @@ def evaluate(b, ix, pred, cfg, mult, tick=lambda: None, *, rule=None, probabilit
         "risk_locked": out["risk_locked"],
         "mean_net": out["mean_net"] if reliable else None,
         "net_return": float(out["closed_pnl"]) / scenario.balance if reliable else None,
-        "net_ci": net_interval(ledger.ledger, int(times[0]), int(times[-1]))
-        if reliable and rule is not None
-        else None,
+        "net_ci": interval[:2] if interval is not None else None,
+        **(
+            {
+                "adjusted_net_lower": interval[2] if interval is not None else None,
+                "adjusted_alpha": correction,
+                "entry_funnel": entry_funnel(
+                    np.asarray(pred), volatility, probability, rule
+                )
+                if rule is not None
+                else None,
+                "engine_blocks": out["engine_blocks"],
+                "reject_reasons": out["reject_reasons"],
+                "closed_by_side": out["closed_by_side"],
+            }
+            if correction is not None
+            else {}
+        ),
         "gross": float(out["gross"]) + costs,
         "net": float(out["closed_pnl"]) if reliable else None,
         "drawdown": out["max_drawdown"] if reliable else None,
@@ -403,6 +427,7 @@ def trial(
     dest.mkdir(parents=True, exist_ok=True)
     tag = cand["model"]
     profit = cfg.get("research_mode", "prediction") != "prediction"
+    intelligence = cfg.get("research_mode") == "intelligence"
     c = training or config(
         m,
         cand if tag != "Momentum" else {"model": "Zero"},
@@ -460,7 +485,8 @@ def trial(
     ix = s.splits["evaluation"]
     info = {}
     logits = quantiles = None
-    inner = s.splits["validation"][-2048:]
+    calibration_windows = cfg.get("calibration_windows", 8192) if intelligence else 2048
+    inner = s.splits["validation"][-calibration_windows:]
 
     def baseline(indices):
         return (
@@ -512,7 +538,7 @@ def trial(
     rule = None
     execution = {**cfg, "horizon": c.horizons[0]}
     if profit:
-        inner_pred, inner_logits, _ = predict(inner)
+        inner_pred, inner_logits, inner_quantiles = predict(inner)
         if inner_logits is not None:
             prefix = len(inner) // 4
             temperature = research.temperature(
@@ -577,6 +603,8 @@ def trial(
             )
             if inner_logits is not None:
                 arrays["inner_logits"] = inner_logits
+                if intelligence:
+                    arrays["inner_quantiles"] = inner_quantiles
         np.savez_compressed(buffer, **arrays)
         artifact = buffer.getvalue()
         store.atomic(dest / "predictions.npz", artifact)
@@ -591,6 +619,54 @@ def trial(
         rule=rule,
         probability=confidence(pred, logits) if profit else None,
     )
+    if intelligence:
+        from .judge import evidence
+        from .shadow import diagnostics
+
+        if cfg.get("shadow", True):
+            info["shadow"] = diagnostics(
+                b, inner, inner_pred, ix, pred, execution, tick
+            )
+        if (
+            cfg.get("meta", True)
+            and tag == "Ridge"
+            and cand["key"].startswith("Ridge/base")
+        ):
+            from .meta import experiment
+
+            with threadpool_limits(limits=resources.budget().cpu_threads):
+                info["meta"] = experiment(b, s, inner, ix, execution, tick, dest)
+        info["judge"] = evidence({**scored, **info, "timings": {"fit": fitted - start}})
+        info["research_fingerprints"] = {
+            "fit": trial_metrics.fingerprint(
+                [meta["split_hash"], c.model_dump(), names]
+            ),
+            "predictions": info.get("predictions_sha256"),
+            "economics": trial_metrics.fingerprint(
+                [
+                    {
+                        k: execution.get(k)
+                        for k in (
+                            "horizon",
+                            "fee_bps",
+                            "spread_bps",
+                            "slippage_bps",
+                            "delay_s",
+                            "funding_bps_day",
+                            "virtual_balance",
+                            "position_size",
+                            "max_exposure",
+                            "max_drawdown",
+                            "max_loss",
+                        )
+                    },
+                    meta["evaluation_protocol"],
+                ]
+            ),
+            "selection": trial_metrics.fingerprint(
+                [info["decision"], "adaptive-intelligence/1"]
+            ),
+        }
     return dict(
         **scored,
         context=meta,
