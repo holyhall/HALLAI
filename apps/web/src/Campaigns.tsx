@@ -50,6 +50,7 @@ type Config = {
   fee_bps: number
   spread_bps: number
   delay_s: number
+  research_mode?: 'prediction' | 'profit' | 'balanced'
 }
 type Item = { id: string; state: string; config: Config; created: number }
 type Stats = {
@@ -64,6 +65,9 @@ type Stats = {
   sharpe: number | null
   profit_factor: number | null
   buy_hold_gross_equal_exposure: number
+  holds?: number
+  rejects?: number
+  net_ci?: number[] | null
 }
 type Row = {
   task: string
@@ -77,6 +81,7 @@ type Row = {
   delta: number
   finance: Stats
   stress_net: number | null
+  spec?: { level: number }
 }
 type Detail = Item & {
   memory_summary?: { indexed: number; matched: number; reused: number }
@@ -127,6 +132,18 @@ type Detail = Item & {
   holdout_start?: number
   eta?: number[]
   verdict?: string
+  financial_ranking?: {
+    candidate: string
+    level: number
+    folds: number
+    complete: boolean
+    mean_net: number
+    worst_stress_net: number
+    max_drawdown: number
+    min_trades: number
+    positive_all: boolean
+    positive_lower_ci_all: boolean
+  }[]
 }
 type List = {
   items: Item[]
@@ -173,6 +190,19 @@ export function Campaigns() {
     [choice, setChoice] = useState(''),
     [confirm, setConfirm] = useState(false),
     [scope, setScope] = useState('all')
+  const [mode, setMode] = useState<NonNullable<Config['research_mode']>>('prediction')
+  const [horizons, setHorizons] = useState([300])
+  const [autoThreshold, setAutoThreshold] = useState(true)
+  const [balance, setBalance] = useState(200)
+  const [position, setPosition] = useState(100)
+  const [exposure, setExposure] = useState(100)
+  const [drawdown, setDrawdown] = useState(10)
+  const [loss, setLoss] = useState(0)
+  const [plateau, setPlateau] = useState(3)
+  const [slippage, setSlippage] = useState(0)
+  const [threshold, setThreshold] = useState(1)
+  const [funding, setFunding] = useState('')
+  const financialMode = profile.includes('Adaptive') && mode !== 'prediction'
   useEffect(() => {
     let active = true
     const load = async () => {
@@ -242,6 +272,22 @@ export function Campaigns() {
         fee_bps: fee,
         spread_bps: spread,
         delay_s: delay,
+        ...(financialMode
+          ? {
+              research_mode: mode,
+              horizons,
+              auto_thresholds: autoThreshold,
+              virtual_balance: balance,
+              position_size: position,
+              max_exposure: exposure,
+              max_drawdown: drawdown / 100,
+              max_loss: loss || null,
+              plateau_trials: plateau,
+              slippage_bps: slippage,
+              threshold_bps: threshold,
+              funding_bps_day: funding === '' ? null : +funding,
+            }
+          : {}),
         large: !profile.includes('Adaptive') && large,
       },
       true,
@@ -378,6 +424,57 @@ export function Campaigns() {
               )}
               {profile.includes('Adaptive') && (
                 <>
+                  <Field label="Исследовательская цель">
+                    <select
+                      value={mode}
+                      onChange={(e) => setMode(e.target.value as NonNullable<Config['research_mode']>)}
+                    >
+                      <option value="prediction">Prediction First</option>
+                      <option value="profit">Profit First</option>
+                      <option value="balanced">Balanced</option>
+                    </select>
+                  </Field>
+                  {financialMode && (
+                    <>
+                      <Field label="Горизонты, мин">
+                        <div className="family-check">
+                          {[300, 900, 1800, 3600].map((h) => (
+                            <label key={h}>
+                              <input type="checkbox" checked={horizons.includes(h)}
+                                disabled={horizons.length === 1 && horizons.includes(h)}
+                                onChange={(e) => setHorizons((prev) => e.target.checked
+                                  ? [...prev, h].sort((a, b) => a - b) : prev.filter((x) => x !== h))}
+                              /> {h / 60}
+                            </label>
+                          ))}
+                        </div>
+                      </Field>
+                      {([
+                        ['Депозит, USDT', balance, setBalance, 1, 1e8, 1],
+                        ['Размер позиции, USDT', position, setPosition, 1, 1e7, 1],
+                        ['Лимит экспозиции, USDT', exposure, setExposure, 1, 1e8, 1],
+                        ['Лимит просадки, %', drawdown, setDrawdown, 0.1, 100, 0.1],
+                        ['Лимит суммарной потери, USDT · 0 выключает', loss, setLoss, 0, 1e8, 1],
+                        ['Испытаний без улучшения', plateau, setPlateau, 1, 12, 1],
+                        ['Проскальзывание за сторону, б.п.', slippage, setSlippage, 0, 50, 0.1],
+                        ['Минимальный порог, б.п.', threshold, setThreshold, 0, 100, 0.1],
+                      ] as const).map(([label, value, setValue, min, max, step]) => (
+                        <Field key={label} label={label}>
+                          <input type="number" required value={value} min={min} max={max} step={step}
+                            onChange={(e) => setValue(+e.target.value)} />
+                        </Field>
+                      ))}
+                      <label>
+                        <input type="checkbox" checked={autoThreshold}
+                          onChange={(e) => setAutoThreshold(e.target.checked)} />
+                        {' '}Автоматический поиск порога и фильтров
+                      </label>
+                      <Field label="Сценарный funding, б.п./сутки">
+                        <input type="number" min="-100" max="100" step="0.1" value={funding}
+                          placeholder="По архиву" onChange={(e) => setFunding(e.target.value)} />
+                      </Field>
+                    </>
+                  )}
                   {profile === 'Continuous Adaptive' && (
                     <label>
                       <input
@@ -397,7 +494,7 @@ export function Campaigns() {
                       <option value="new">Новое исследование без памяти</option>
                     </select>
                   </Field>
-                  {profile === 'Continuous Adaptive' && (
+                  {(profile === 'Continuous Adaptive' || financialMode) && (
                     <Field label="Доля поиска альтернатив, %">
                       <input
                         type="number"
@@ -451,7 +548,7 @@ export function Campaigns() {
                   onChange={(e) => setFee(+e.target.value)}
                 />
               </Field>
-              <Field label="Спред и проскальзывание, б.п.">
+              <Field label="Полный спред, б.п.">
                 <input
                   type="number"
                   min="0"
@@ -580,6 +677,31 @@ export function Campaigns() {
           </div>
           {(d.error || d.clock.reason) && <div className="notice">{d.error || d.clock.reason}</div>}
           {adaptiveDetail(d) && <AdaptiveView d={d} />}
+          {!!d.financial_ranking?.length && (
+            <Panel title="Торговые стратегии · проверка на development">
+              <div className="tablewrap">
+                <table>
+                  <thead><tr>
+                    {['Кандидат', 'Fidelity', 'Фолды', 'Средний Net, USDT',
+                      'Худший Stress Net, USDT', 'Макс. просадка', 'Мин. сделок',
+                      'Статус проверки'].map((header) => <th key={header}>{header}</th>)}
+                  </tr></thead>
+                  <tbody>
+                    {d.financial_ranking.map((row) => (
+                      <tr key={row.candidate + '/' + row.level}>
+                        <td>{row.candidate}</td><td>{row.level}</td><td>{row.folds}</td>
+                        <td>{fmt(row.mean_net, 4)}</td><td>{fmt(row.worst_stress_net, 4)}</td>
+                        <td>{fmt(row.max_drawdown * 100, 2)}%</td><td>{row.min_trades}</td>
+                        <td>{!row.complete ? 'Частично' : row.positive_all
+                          ? row.positive_lower_ci_all ? 'Положительный development' : 'Интервал включает ноль или недоступен'
+                          : 'Критерий устойчивости не пройден'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Panel>
+          )}
           <CampaignCurves key={d.id} job={d.id} active={d.active} />
           <Panel title="Ход исследования" extra={<Activity size={17} />}>
             <div className="inside">
@@ -701,8 +823,10 @@ export function Campaigns() {
                         'Фолд / seed',
                         'Параметры',
                         'MAE / Δ к нулю, б.п.',
-                        'Сделки',
+                        'Сделки / HOLD / отказы',
                         'Gross / Net, USDT',
+                        '95% интервал Net, USDT',
+                        'Fidelity',
                         'DD, %',
                         'Оборот',
                         'Комиссия / funding',
@@ -726,10 +850,12 @@ export function Campaigns() {
                         <td>
                           {fmt(r.mae, 3)} / {fmt(r.delta, 3)}
                         </td>
-                        <td>{r.finance.trades}</td>
+                        <td>{r.finance.trades} / {fmt(r.finance.holds, 0)} / {fmt(r.finance.rejects, 0)}</td>
                         <td>
                           {fmt(r.finance.gross)} / {fmt(r.finance.net)}
                         </td>
+                        <td>{r.finance.net_ci?.map((x) => fmt(x)).join(' … ') || 'N/A'}</td>
+                        <td>{r.spec?.level ?? '—'}</td>
                         <td>{fmt(r.finance.drawdown == null ? null : r.finance.drawdown * 100)}</td>
                         <td>{fmt(r.finance.turnover, 0)}</td>
                         <td>

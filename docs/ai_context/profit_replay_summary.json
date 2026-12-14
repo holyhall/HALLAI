@@ -1,0 +1,1902 @@
+{
+  "format": "hallai-replay-summary/1",
+  "replays": [
+    {
+      "version": "retrospective-profit/1",
+      "campaign": "269a67edc3f34b8f",
+      "source_protocol": "adaptive-mae/1",
+      "snapshot": "16ee01caa6e05f67ad8cd44f",
+      "holdout": "locked",
+      "missing": [],
+      "evidence": "Ретроспектива на ранее просмотренном фолде 0",
+      "candidate_selection": "Предопределённые base/seed 42 пяти семейств",
+      "execution": {
+        "fee_bps": 4.0,
+        "spread_bps": 2.0,
+        "delay_s": 1,
+        "threshold_bps": 1,
+        "virtual_balance": 200,
+        "position_size": 100,
+        "max_exposure": 100,
+        "max_drawdown": 0.1,
+        "min_trades": 10,
+        "horizon": 300,
+        "slippage_bps": 0
+      },
+      "replay_sha256": "9f4bf3b541455d309a200e6d7f0d1bf9a78642a3a2b0c42101ef254bf89095cb",
+      "candidates": [
+        {
+          "task": "2f80b09aa70b8528b4a91034",
+          "predictions_sha256": "fdfec2b5bfa3f04f63ef912163c1919e094c46770729d66d945c0d6f6c5fb842",
+          "calibration_end": 1697397000,
+          "family": "LightGBM",
+          "rule": {
+            "long_bps": 0,
+            "short_bps": 0,
+            "volatility_multiple": 0,
+            "confidence": 0,
+            "cooldown_s": 0,
+            "cost_bps": 0,
+            "bias_bps": 0,
+            "active": false
+          },
+          "calibration_grid": [
+            {
+              "rule": {
+                "long_bps": 0,
+                "short_bps": 0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 0,
+                "bias_bps": 0,
+                "active": false
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.029838116544801827,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 14.0,
+                "short_bps": 14.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.029838116544801827,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 20.0,
+                "short_bps": 20.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.029838116544801827,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 16.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.029838116544801827,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 16.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.029838116544801827,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 1.5,
+                "confidence": 0,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 0.029838116544801827,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0.6,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 0.029838116544801827,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            }
+          ],
+          "evaluation": [
+            {
+              "start": 1697397480,
+              "end": 1697888520,
+              "base": {
+                "trades": 0,
+                "holds": 8185,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 8185,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            },
+            {
+              "start": 1697889000,
+              "end": 1698380460,
+              "base": {
+                "trades": 0,
+                "holds": 8192,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 8192,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            }
+          ]
+        },
+        {
+          "task": "e07947d71ebf579d0f01f034",
+          "predictions_sha256": "c7e32aaa51f8d3c198eb2b52139f6f5a0d12ffb14a0b6f496efc2ea61e74551c",
+          "calibration_end": 1697397000,
+          "family": "GRU96",
+          "rule": {
+            "long_bps": 0,
+            "short_bps": 0,
+            "volatility_multiple": 0,
+            "confidence": 0,
+            "cooldown_s": 0,
+            "cost_bps": 0,
+            "bias_bps": 0,
+            "active": false
+          },
+          "calibration_grid": [
+            {
+              "rule": {
+                "long_bps": 0,
+                "short_bps": 0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 0,
+                "bias_bps": 0,
+                "active": false
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.279936283826828,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 14.0,
+                "short_bps": 14.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.279936283826828,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 20.0,
+                "short_bps": 20.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.279936283826828,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 16.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.279936283826828,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 16.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.279936283826828,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 1.5,
+                "confidence": 0,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 0.279936283826828,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0.6,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 0.279936283826828,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            }
+          ],
+          "evaluation": [
+            {
+              "start": 1697397480,
+              "end": 1697888520,
+              "base": {
+                "trades": 0,
+                "holds": 8185,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 8185,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            },
+            {
+              "start": 1697889000,
+              "end": 1698380460,
+              "base": {
+                "trades": 0,
+                "holds": 8192,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 8192,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            }
+          ]
+        },
+        {
+          "task": "843781cc80079ee526658705",
+          "predictions_sha256": "c02486e6c270ddf8e3d3d0b3ee7a974e87257c7f4e3738f5c364bd07526a88c8",
+          "calibration_end": 1697397000,
+          "family": "Transformer80",
+          "rule": {
+            "long_bps": 0,
+            "short_bps": 0,
+            "volatility_multiple": 0,
+            "confidence": 0,
+            "cooldown_s": 0,
+            "cost_bps": 0,
+            "bias_bps": 0,
+            "active": false
+          },
+          "calibration_grid": [
+            {
+              "rule": {
+                "long_bps": 0,
+                "short_bps": 0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 0,
+                "bias_bps": 0,
+                "active": false
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3600037097930908,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 14.0,
+                "short_bps": 14.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3600037097930908,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 20.0,
+                "short_bps": 20.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3600037097930908,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 16.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3600037097930908,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 16.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3600037097930908,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 1.5,
+                "confidence": 0,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3600037097930908,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0.6,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3600037097930908,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            }
+          ],
+          "evaluation": [
+            {
+              "start": 1697397480,
+              "end": 1697888520,
+              "base": {
+                "trades": 0,
+                "holds": 8185,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 8185,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            },
+            {
+              "start": 1697889000,
+              "end": 1698380460,
+              "base": {
+                "trades": 0,
+                "holds": 8192,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 8192,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            }
+          ]
+        },
+        {
+          "task": "7d6f00abdc4c28a1a6d13fc3",
+          "predictions_sha256": "56bb1df67f9f1b1ca2a0344c1c549e675158e27b2025ecbc1e902e2f76d89e57",
+          "calibration_end": 1697397000,
+          "family": "TCN64",
+          "rule": {
+            "long_bps": 0,
+            "short_bps": 0,
+            "volatility_multiple": 0,
+            "confidence": 0,
+            "cooldown_s": 0,
+            "cost_bps": 0,
+            "bias_bps": 0,
+            "active": false
+          },
+          "calibration_grid": [
+            {
+              "rule": {
+                "long_bps": 0,
+                "short_bps": 0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 0,
+                "bias_bps": 0,
+                "active": false
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3160620927810669,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 14.0,
+                "short_bps": 14.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3160620927810669,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 20.0,
+                "short_bps": 20.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3160620927810669,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 16.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3160620927810669,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 16.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3160620927810669,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 1.5,
+                "confidence": 0,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3160620927810669,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0.6,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3160620927810669,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            }
+          ],
+          "evaluation": [
+            {
+              "start": 1697397480,
+              "end": 1697888520,
+              "base": {
+                "trades": 0,
+                "holds": 8185,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 8185,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            },
+            {
+              "start": 1697889000,
+              "end": 1698380460,
+              "base": {
+                "trades": 0,
+                "holds": 8192,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 8192,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            }
+          ]
+        },
+        {
+          "task": "6ca3a8b43e74aa4e58ecc954",
+          "predictions_sha256": "f04ca546c96801ee959bd91bb3b8e25ca08fde63b6013cb5ead478063fcbe84c",
+          "calibration_end": 1697397000,
+          "family": "TCN144",
+          "rule": {
+            "long_bps": 0,
+            "short_bps": 0,
+            "volatility_multiple": 0,
+            "confidence": 0,
+            "cooldown_s": 0,
+            "cost_bps": 0,
+            "bias_bps": 0,
+            "active": false
+          },
+          "calibration_grid": [
+            {
+              "rule": {
+                "long_bps": 0,
+                "short_bps": 0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 0,
+                "bias_bps": 0,
+                "active": false
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3543105125427246,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 14.0,
+                "short_bps": 14.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3543105125427246,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 20.0,
+                "short_bps": 20.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3543105125427246,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 16.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3543105125427246,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 16.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3543105125427246,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 1.5,
+                "confidence": 0,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3543105125427246,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0.6,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 0.3543105125427246,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            }
+          ],
+          "evaluation": [
+            {
+              "start": 1697397480,
+              "end": 1697888520,
+              "base": {
+                "trades": 0,
+                "holds": 8185,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 8185,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            },
+            {
+              "start": 1697889000,
+              "end": 1698380460,
+              "base": {
+                "trades": 0,
+                "holds": 8192,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 8192,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "version": "retrospective-profit/1",
+      "campaign": "193f47ce91d34ffc",
+      "snapshot": "16ee01caa6e05f67ad8cd44f",
+      "holdout": "locked",
+      "evidence": "Архивный inference на трёх ранее наблюдавшихся development-фолдах",
+      "execution": {
+        "fee_bps": 4.0,
+        "spread_bps": 2.0,
+        "delay_s": 1,
+        "threshold_bps": 1,
+        "virtual_balance": 200,
+        "position_size": 100,
+        "max_exposure": 100,
+        "max_drawdown": 0.1,
+        "min_trades": 10,
+        "horizon": 300,
+        "slippage_bps": 0
+      },
+      "replay_sha256": "ec3bd42a94c0ac776cbb845d3efb361d353cc02edaeb5f2b07525eb0ddfc20d6",
+      "candidates": [
+        {
+          "fold": 1,
+          "task": "83ed3905c306089e09131d7f",
+          "model_sha256": "37da9222dfff321c05a18692626536f65f4e551374359adebc746e35ec17a629",
+          "evaluation_protocol": "1d6fb48b0e3cbd0cc178ea10",
+          "mae_bps": 8.004203286697008,
+          "prior_net": -1.10993089,
+          "prior_stress_net": -2.70913395,
+          "family": "LightGBM/base",
+          "rule": {
+            "long_bps": 0,
+            "short_bps": 0,
+            "volatility_multiple": 0,
+            "confidence": 0,
+            "cooldown_s": 0,
+            "cost_bps": 0,
+            "bias_bps": 0,
+            "active": false
+          },
+          "calibration_grid": [
+            {
+              "rule": {
+                "long_bps": 0,
+                "short_bps": 0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 0,
+                "bias_bps": 0,
+                "active": false
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": -0.6889093218670671,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 14.0,
+                "short_bps": 14.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": -0.6889093218670671,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 20.0,
+                "short_bps": 20.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": -0.6889093218670671,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 16.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": -0.6889093218670671,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 16.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": -0.6889093218670671,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 1.5,
+                "confidence": 0,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": -0.6889093218670671,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0.6,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": -0.6889093218670671,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            }
+          ],
+          "evaluation": [
+            {
+              "base": {
+                "trades": 0,
+                "holds": 65536,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 65536,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            }
+          ]
+        },
+        {
+          "fold": 2,
+          "task": "e7eeff28e5394d74b3b2e931",
+          "model_sha256": "4da05f73eb0594b647d45ac7641312191fe95c61832b6f7aa9bcb690ce9e6ec0",
+          "evaluation_protocol": "6f1f429b56509d0ee6c9cd33",
+          "mae_bps": 12.350856071860143,
+          "prior_net": -48.19043162,
+          "prior_stress_net": -91.29553649,
+          "family": "LightGBM/base",
+          "rule": {
+            "long_bps": 0,
+            "short_bps": 0,
+            "volatility_multiple": 0,
+            "confidence": 0,
+            "cooldown_s": 0,
+            "cost_bps": 0,
+            "bias_bps": 0,
+            "active": false
+          },
+          "calibration_grid": [
+            {
+              "rule": {
+                "long_bps": 0,
+                "short_bps": 0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 0,
+                "bias_bps": 0,
+                "active": false
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 1.9281849085796887,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 14.0,
+                "short_bps": 14.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 1.9281849085796887,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 20.0,
+                "short_bps": 20.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 1.9281849085796887,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 16.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 1.9281849085796887,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 16.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": 1.9281849085796887,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 1.5,
+                "confidence": 0,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 1.9281849085796887,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0.6,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": 1.9281849085796887,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            }
+          ],
+          "evaluation": [
+            {
+              "base": {
+                "trades": 0,
+                "holds": 65536,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 65536,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            }
+          ]
+        },
+        {
+          "fold": 3,
+          "task": "cd738dd23a26a27dff6d785a",
+          "model_sha256": "8766892f4c0b4d4736bb1d216d4cedf1ac962e765f837ec0c38ce0f22537ad25",
+          "evaluation_protocol": "03f76bca317bc8cde932170c",
+          "mae_bps": 10.57956598293027,
+          "prior_net": 2.43514342,
+          "prior_stress_net": -0.56668616,
+          "family": "LightGBM/base",
+          "rule": {
+            "long_bps": 0,
+            "short_bps": 0,
+            "volatility_multiple": 0,
+            "confidence": 0,
+            "cooldown_s": 0,
+            "cost_bps": 0,
+            "bias_bps": 0,
+            "active": false
+          },
+          "calibration_grid": [
+            {
+              "rule": {
+                "long_bps": 0,
+                "short_bps": 0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 0,
+                "bias_bps": 0,
+                "active": false
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": -5.475026697704865,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 14.0,
+                "short_bps": 14.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": -5.475026697704865,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 20.0,
+                "short_bps": 20.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": -5.475026697704865,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 16.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": -5.475026697704865,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 16.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0,
+                "cooldown_s": 0,
+                "cost_bps": 10.0,
+                "bias_bps": -5.475026697704865,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 1.5,
+                "confidence": 0,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": -5.475026697704865,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            },
+            {
+              "rule": {
+                "long_bps": 10.0,
+                "short_bps": 10.0,
+                "volatility_multiple": 0,
+                "confidence": 0.6,
+                "cooldown_s": 300,
+                "cost_bps": 10.0,
+                "bias_bps": -5.475026697704865,
+                "active": true
+              },
+              "trades": 0,
+              "net_ci": null,
+              "gross": 0.0,
+              "net": 0.0,
+              "drawdown": 0.0,
+              "fees": 0.0,
+              "funding": 0.0,
+              "execution_cost": 0.0,
+              "stress_net": null
+            }
+          ],
+          "evaluation": [
+            {
+              "base": {
+                "trades": 0,
+                "holds": 65536,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              },
+              "stress": {
+                "trades": 0,
+                "holds": 65536,
+                "net_ci": null,
+                "gross": 0.0,
+                "net": 0.0,
+                "drawdown": 0.0,
+                "fees": 0.0,
+                "funding": 0.0,
+                "execution_cost": 0.0
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

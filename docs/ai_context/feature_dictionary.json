@@ -1,0 +1,33 @@
+{
+  "version": "um-closed-v1",
+  "ordered": true,
+  "sources": ["hall/research.py::features", "hall/campaign_data.py::feature_matrix"],
+  "fields": [
+    {"name":"return_bps","formula":"10000 ln(C[t]/C[t-1])","unit":"bps","ready":"1m close"},
+    {"name":"range_bps","formula":"10000 ln(H/L)","unit":"bps","ready":"1m close"},
+    {"name":"body_bps","formula":"10000 ln(C/O)","unit":"bps","ready":"1m close"},
+    {"name":"momentum_8","formula":"10000 ln(C[t]/C[t-8])","unit":"bps","ready":"1m close"},
+    {"name":"volatility_16","formula":"population std of last 16 return_bps","unit":"bps","ready":"1m close"},
+    {"name":"ma_dev_16","formula":"10000 (ln(C)-mean16(ln(C)))","unit":"bps","ready":"1m close"},
+    {"name":"volume_z_16","formula":"(ln(1+V)-mean16(ln(1+V)))/max(std16,1e-6)","unit":"ratio","ready":"1m close"},
+    {"name":"volume_constant","formula":"std16(ln(1+V)) < 1e-6","unit":"mask","ready":"1m close"},
+    {"name":"day_sin","formula":"sin(2 pi t/86400)","unit":"ratio","ready":"UTC available_at"},
+    {"name":"day_cos","formula":"cos(2 pi t/86400)","unit":"ratio","ready":"UTC available_at"},
+    {"name":"week_sin","formula":"sin(2 pi t/604800)","unit":"ratio","ready":"UTC available_at"},
+    {"name":"week_cos","formula":"cos(2 pi t/604800)","unit":"ratio","ready":"UTC available_at"},
+    {"name":"body_5m","formula":"10000 ln(C5/O5)","unit":"bps","ready":"last complete 5m close, age < 5m"},
+    {"name":"valid_5m","formula":"5m body observation present and fresh","unit":"mask","ready":"1m close as-of"},
+    {"name":"body_15m","formula":"10000 ln(C15/O15)","unit":"bps","ready":"last complete 15m close, age < 15m"},
+    {"name":"valid_15m","formula":"15m body observation present and fresh","unit":"mask","ready":"1m close as-of"},
+    {"name":"body_60m","formula":"10000 ln(C60/O60)","unit":"bps","ready":"last complete 60m close, age < 60m"},
+    {"name":"valid_60m","formula":"60m body observation present and fresh","unit":"mask","ready":"1m close as-of"},
+    {"name":"markPriceKlines","formula":"10000 ln(last closed mark/contract C)","unit":"bps","ready":"as-of mark bar close, age < 60 s"},
+    {"name":"markPriceKlines_valid","formula":"fresh mark observation available","unit":"mask","ready":"1m close as-of"},
+    {"name":"indexPriceKlines","formula":"10000 ln(last closed index/contract C)","unit":"bps","ready":"as-of index bar close, age < 60 s"},
+    {"name":"indexPriceKlines_valid","formula":"fresh index observation available","unit":"mask","ready":"1m close as-of"},
+    {"name":"fundingRate","formula":"10000 last observed funding rate","unit":"bps","ready":"settlement rounded up to second, age < 9h"},
+    {"name":"fundingRate_valid","formula":"fresh funding observation available","unit":"mask","ready":"1m close as-of"},
+    {"name":"metrics","formula":"ln(1+last available open interest)","unit":"log units","ready":"source timestamp + 300 s, age < 600 s"},
+    {"name":"metrics_valid","formula":"fresh OI observation available","unit":"mask","ready":"1m close as-of"}
+  ]
+}

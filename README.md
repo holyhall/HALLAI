@@ -1,5 +1,17 @@
 # HALL QUANT LAB
 
+### Profit First и экспорт для AI-анализа
+
+В разделе «Автономное исследование» откройте «Новая кампания», выберите адаптивный профиль и цель **Profit First** или **Balanced**. Укажите горизонты, депозит, позицию и ограничения риска, затем запустите кампанию. В режиме **Prediction First** сохраняется прогнозная цель. Для короткой проверки всего пути выберите «Adaptive Custom» и ограничьте время и число испытаний. Все расчёты виртуальные. Длительная кампания запускается отдельным действием.
+
+```powershell
+.venv\Scripts\python.exe -X utf8 -m scripts.replay_profit 269a67edc3f34b8f --output .state/replay-profit-269a67edc3f34b8f.json
+.venv\Scripts\python.exe -X utf8 -m scripts.replay_profit 193f47ce91d34ffc --archived-lightgbm --output .state/replay-profit-lightgbm-193f47ce91d34ffc.json
+.venv\Scripts\python.exe -X utf8 -m scripts.export_ai_context 269a67edc3f34b8f
+```
+
+Replay повторно проверяет пять сохранённых базовых прогнозов на ранее просмотренном development. Экспорт создаёт `HALLAI_AI_CONTEXT_*.zip` в `.state/exports`. Для сравнения прогресса передайте `--since путь_к_предыдущему.zip`. Команда использует текущий `progress.json`; обновлённую сводку можно получать по расписанию запуска команды. Технический паспорт находится в [docs/ai_context](docs/ai_context/HALLAI_MASTER_CONTEXT.md).
+
 ## Night Adaptive
 
 [Открыть первую шестичасовую BTCUSDT Night Adaptive](http://127.0.0.1:8765/?campaign=193f47ce91d34ffc)
