@@ -1,14 +1,17 @@
 import json
 import os
 import shutil
+import tempfile
 import time
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from filelock import FileLock
 from pydantic import Field
+from starlette.background import BackgroundTask
 
 from . import resources, store, worker
 from .adaptive_policy import PROFILES
@@ -16,6 +19,7 @@ from .campaign import STAGES, Campaign, compact, folder, read_or
 from .config import Strict
 
 router = APIRouter(prefix="/api/campaigns")
+export_slot = BoundedSemaphore(1)
 
 
 def record(job):
@@ -62,6 +66,14 @@ def detail(job: str):
     row = record(job)
     dest = folder(job)
     state = read_or(dest / "progress.json", {})
+    latest_diagnostic = next(
+        (r for r in reversed(state.get("results", [])) if r.get("shadow")), None
+    )
+    if latest_diagnostic:
+        state["latest_diagnostic"] = {
+            k: latest_diagnostic.get(k)
+            for k in ("task", "candidate", "shadow", "judge", "meta", "decision")
+        }
     state["results"] = [compact(r) for r in state.get("results", [])]
     clock = read_or(dest / "clock.json", {})
     from .campaign_trials import candidates
@@ -110,6 +122,46 @@ def detail(job: str):
         "holdout_result": None if adaptive else read_or(dest / "holdout.json", None),
         "telemetry": read_or(store.STATE / "telemetry.json", {}),
     }
+
+
+@router.get("/{job}/ai-context")
+def ai_context(job: str, compact: bool = False):
+    from scripts.export_ai_context import ExportTooLarge, export
+
+    row = record(job)
+    if not (folder(job) / "progress.json").is_file():
+        raise HTTPException(409, "Для этой кампании ещё нет завершённых испытаний")
+    if not export_slot.acquire(blocking=False):
+        raise HTTPException(
+            429, "Формируется другой отчёт. Повторите после его загрузки."
+        )
+    temp = None
+    try:
+        temp = tempfile.TemporaryDirectory(prefix="hallai-ai-", dir=store.STATE)
+        path = export(
+            job, Path(temp.name), full=not compact, runtime_state=row["state"]
+        )
+    except Exception as exc:
+        if temp is not None:
+            temp.cleanup()
+        export_slot.release()
+        if isinstance(exc, ExportTooLarge):
+            raise HTTPException(413, str(exc)) from exc
+        raise
+
+    def cleanup():
+        try:
+            temp.cleanup()
+        finally:
+            export_slot.release()
+
+    return FileResponse(
+        path,
+        filename=path.name,
+        media_type="application/zip",
+        headers={"Cache-Control": "no-store"},
+        background=BackgroundTask(cleanup),
+    )
 
 
 @router.get("/{job}/analysis/{fmt}")

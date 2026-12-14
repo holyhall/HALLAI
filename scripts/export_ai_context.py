@@ -5,16 +5,27 @@ import csv
 import hashlib
 import io
 import json
+import os
+import shutil
+import uuid
 from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
+
+import numpy as np
 
 from hall import adaptive_report, profit_policy, store
 from hall.adaptive_policy import SEALED_AT
 from hall.campaign import Campaign, folder, version
+from hall.prediction_artifacts import read_meta, read_prediction
 
 DOCS = Path(__file__).resolve().parents[1] / "docs" / "ai_context"
+MAX_ZIP = 512 * 1024**2
+
+
+class ExportTooLarge(ValueError):
+    pass
 
 
 def json_bytes(value):
@@ -39,70 +50,6 @@ def csv_bytes(rows, fields):
 
 def counts(values, key):
     return [{key: name, "trials": n} for name, n in sorted(Counter(values).items())]
-
-
-def signal_summaries(source, rows):
-    import numpy as np
-
-    candidates = sorted(
-        (
-            r
-            for r in rows
-            if r.get("predictions_sha256")
-            and r["finance"]["net"] is not None
-            and (r.get("end") or SEALED_AT) < SEALED_AT
-        ),
-        key=lambda r: (
-            r["scope"] != "confirmation",
-            -(r.get("stress_net") or 0),
-            -r["finance"]["net"],
-            r["task"],
-        ),
-    )
-    summaries = []
-    seen = set()
-    for row in candidates:
-        label = row["candidate"], row["spec"]["level"]
-        if label in seen:
-            continue
-        path = source / "trials" / store.safe_id(row["task"]) / "predictions.npz"
-        if not path.is_file():
-            continue
-        raw = path.read_bytes()
-        if store.digest(raw) != row["predictions_sha256"]:
-            continue
-        with np.load(io.BytesIO(raw), allow_pickle=False) as data:
-            times, pred = data["available_at"], data["forecast_bps"]
-        if (
-            len(times) != row["rows"]
-            or pred.shape != times.shape
-            or times.ndim != 1
-            or np.any(np.diff(times) <= 0)
-            or times[0] != row["start"]
-            or times[-1] != row["end"]
-            or times[-1] + row["context"]["horizon"] + 120 >= SEALED_AT
-            or not np.isfinite(pred).all()
-        ):
-            continue
-        seen.add(label)
-        summaries.append(
-            {
-                "task": row["task"],
-                "candidate": row["candidate"],
-                "fold": row["fold"],
-                "source_sha256": row["predictions_sha256"],
-                "quantile_levels": [0, 0.01, 0.1, 0.5, 0.9, 0.99, 1],
-                "forecast_bps_quantiles": np.quantile(
-                    pred, [0, 0.01, 0.1, 0.5, 0.9, 0.99, 1]
-                ).tolist(),
-                "positive": int((pred > 0).sum()),
-                "negative": int((pred < 0).sum()),
-                "decision_rule": row.get("decision", {}).get("rule"),
-            }
-        )
-        if len(summaries) == 5:
-            break
-    return summaries
 
 
 def observations(rows, plan, earlier):
@@ -382,8 +329,141 @@ def snapshot(campaign, state, plan, created, previous=None):
     }
 
 
-def export(campaign, output, previous=None):
+def append_trials(archive, source, state, full, files):
+    signals = []
+    shadow, equity, opportunities, meta_rows = [], [], [], []
+    for row in state["results"]:
+        task = store.safe_id(row["task"])
+        record = {
+            "task": task,
+            "candidate": row["candidate"],
+            "fold": row["fold"],
+            "seed": row["seed"],
+        }
+        if row.get("predictions_sha256"):
+            try:
+                raw, arrays = read_prediction(
+                    source, row, min(SEALED_AT, state.get("holdout_start") or SEALED_AT)
+                )
+            except (FileNotFoundError, ValueError, KeyError, OSError) as exc:
+                # Исключения файловой системы могут содержать локальный путь.
+                record.update(status="missing", reason=type(exc).__name__)
+            else:
+                record.update(
+                    status="available", source_sha256=store.digest(raw), partitions={}
+                )
+                for part, prefix in (("evaluation", ""), ("inner", "inner_")):
+                    if prefix + "forecast_bps" not in arrays:
+                        continue
+                    pred = arrays[prefix + "forecast_bps"]
+                    times = arrays[prefix + "available_at"]
+                    record["partitions"][part] = {
+                        "rows": len(pred),
+                        "start": int(times[0]),
+                        "end": int(times[-1]),
+                        "quantile_levels": [
+                            0,
+                            0.01,
+                            0.05,
+                            0.10,
+                            0.25,
+                            0.50,
+                            0.75,
+                            0.90,
+                            0.95,
+                            0.99,
+                            1,
+                        ],
+                        "quantiles_bps": np.quantile(
+                            pred,
+                            [
+                                0,
+                                0.01,
+                                0.05,
+                                0.10,
+                                0.25,
+                                0.50,
+                                0.75,
+                                0.90,
+                                0.95,
+                                0.99,
+                                1,
+                            ],
+                        ).tolist(),
+                        "above_abs_bps": {
+                            str(v): int((np.abs(pred) > v).sum())
+                            for v in (1, 4, 8, 12, 24)
+                        },
+                    }
+                if full:
+                    name = f"raw_predictions/{task}.npz"
+                    if archive.fp.tell() + len(raw) > MAX_ZIP:
+                        raise ExportTooLarge(
+                            "Полный ZIP превышает 512 МиБ. Выберите компактный отчёт."
+                        )
+                    archive.writestr(name, raw, compress_type=ZIP_STORED)
+                    files[name] = {"sha256": record["source_sha256"], "bytes": len(raw)}
+                    record["archive_path"] = name
+                else:
+                    record["omitted"] = "compact_requested"
+        else:
+            record.update(status="missing", reason="prediction_artifact_not_registered")
+        signals.append(record)
+        if row.get("shadow"):
+            evidence = row["shadow"]
+            for trial in evidence["portfolios"]:
+                for scenario in ("normal", "stress"):
+                    metrics = trial[scenario]
+                    ref = {
+                        "task": task,
+                        "strategy": trial["strategy"],
+                        "scenario": scenario,
+                    }
+                    shadow.append(
+                        {**ref, **{k: v for k, v in metrics.items() if k != "curve"}}
+                    )
+                    equity.append({**ref, "points": metrics["curve"]})
+            for side in evidence["opportunities"]:
+                opportunities.append({"task": task, **side})
+        if row.get("meta"):
+            artifacts = []
+            for kind, digest in row["meta"].get("artifacts", {}).items():
+                status = {"kind": kind, "sha256": digest}
+                if full:
+                    try:
+                        raw = read_meta(
+                            source,
+                            row,
+                            kind,
+                            digest,
+                            min(SEALED_AT, state.get("holdout_start") or SEALED_AT),
+                        )
+                    except (OSError, ValueError, KeyError, BadZipFile):
+                        status["omitted"] = "missing_or_invalid"
+                    else:
+                        name = f"meta_artifacts/{task}/{kind}"
+                        if archive.fp.tell() + len(raw) > MAX_ZIP:
+                            raise ExportTooLarge(
+                                "Полный ZIP превышает 512 МиБ. Выберите компактный отчёт."
+                            )
+                        archive.writestr(name, raw, compress_type=ZIP_STORED)
+                        files[name] = {"sha256": digest, "bytes": len(raw)}
+                        status["archive_path"] = name
+                else:
+                    status["omitted"] = "compact_requested"
+                artifacts.append(status)
+            meta_rows.append({"task": task, **row["meta"], "exports": artifacts})
+    return signals, shadow, equity, opportunities, meta_rows
+
+
+def export(campaign, output, previous=None, *, full=True, runtime_state=None):
     source = folder(campaign)
+    if (
+        source.resolve() != source.parent.resolve() / campaign
+        or source.is_symlink()
+        or not source.parent.resolve().is_relative_to(store.STATE.resolve())
+    ):
+        raise ValueError("Недопустимый каталог кампании")
     # progress.json — единственный снимок изменяемых результатов. План создаётся первым.
     state = store.read(source / "progress.json")
     planfile = source / "plan.json"
@@ -392,12 +472,23 @@ def export(campaign, output, previous=None):
     )
     now = datetime.now(UTC)
     meta, members = snapshot(campaign, state, plan, now, previous)
-    members["signal_summary.json"] = json_bytes(
-        {
-            "metadata": meta,
-            "trials": signal_summaries(source, state["results"]),
-        }
+    if not state["results"]:
+        raise ValueError("Для этой кампании ещё нет завершённых испытаний")
+    meta.update(
+        runtime_state=runtime_state,
+        provisional=runtime_state
+        in {"queued", "running", "paused", "pausing", "cancelling", "interrupted"}
+        if runtime_state
+        else not bool(state.get("stop_reason") or state.get("stage") == "report"),
+        as_of_utc=datetime.fromtimestamp(
+            state.get("updated") or now.timestamp(), UTC
+        ).isoformat(),
+        raw_requested=full,
     )
+    # Метаданные snapshot уже сериализованы в двух JSON.
+    for name in ("current_state.json", "research_summary.json"):
+        content = json.loads(members[name])
+        members[name] = json_bytes({**content, "metadata": meta})
     for p in sorted(DOCS.iterdir()):
         if p.suffix in (".md", ".json"):
             name = "known_issues.md" if p.name == "KNOWN_ISSUES.md" else p.name
@@ -408,21 +499,338 @@ def export(campaign, output, previous=None):
     members["DEVELOPMENT_STATE.md"] = (
         DOCS.parents[1] / "DEVELOPMENT_STATE.md"
     ).read_bytes()
-    manifest = {
-        **meta,
-        "schema": "hallai-ai-context/1",
-        "files": {
-            name: {"sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)}
-            for name, data in members.items()
-        },
-    }
-    members["manifest.json"] = json_bytes(manifest)
-    buf = io.BytesIO()
-    with ZipFile(buf, "w", ZIP_DEFLATED) as archive:
-        for name, data in members.items():
-            archive.writestr(name, data)
+    output.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(output).free < 256 * 1024**2:
+        raise ExportTooLarge("Недостаточно свободного места для формирования отчёта")
     path = output / f"HALLAI_AI_CONTEXT_{now:%Y%m%dT%H%M%S%fZ}_{campaign}.zip"
-    store.atomic(path, buf.getvalue())
+    tmp = path.with_suffix(f".{uuid.uuid4().hex}.tmp")
+    files = {}
+    try:
+        with ZipFile(tmp, "w", ZIP_DEFLATED, compresslevel=3) as archive:
+            signals, shadow, equity, opportunities, meta_rows = append_trials(
+                archive, source, state, full, files
+            )
+            coverage = {
+                "registered_trials": len(signals),
+                "available_predictions": sum(
+                    r["status"] == "available" for r in signals
+                ),
+                "included_predictions": sum(
+                    name.startswith("raw_predictions/") for name in files
+                ),
+                "missing": [
+                    {"task": r["task"], "reason": r["reason"]}
+                    for r in signals
+                    if r["status"] == "missing"
+                ],
+                "shadow_rows": len(shadow),
+                "meta_trials": len(meta_rows),
+            }
+            members["README_REPORT.md"] = (
+                f"# Отчёт HALLAI · {campaign}\n\n"
+                f"Испытаний {len(signals)}. Прогнозы в ZIP: {coverage['included_predictions']}. "
+                f"Предварительный снимок: {'да' if meta['provisional'] else 'нет'}.\n\n"
+                "Shadow оценивает виртуальные стратегии отдельно от основного счёта. "
+                "Возможности могут пересекаться и не образуют кривую капитала. Holdout закрыт.\n"
+            ).encode()
+            members["signal_summary.json"] = json_bytes(
+                {"metadata": meta, "trials": signals}
+            )
+            members["split_manifest.json"] = json_bytes(
+                {
+                    "dataset": meta["dataset"],
+                    "feature_version": meta["feature_version"],
+                    "development_until": min(
+                        SEALED_AT, state.get("holdout_start") or SEALED_AT
+                    ),
+                    "trials": [
+                        {"task": row["task"], "context": row.get("context")}
+                        for row in state["results"]
+                    ],
+                }
+            )
+            members["shadow_equity_curves.json"] = json_bytes(equity)
+            members["meta_evaluation.json"] = json_bytes(meta_rows)
+            members["meta_evaluation.csv"] = csv_bytes(
+                [
+                    {"task": r["task"], "status": r["status"], "side": j, **metrics}
+                    for r in meta_rows
+                    for j, metrics in zip(
+                        ("LONG", "SHORT"), r.get("sides", []), strict=False
+                    )
+                ],
+                (
+                    "task",
+                    "status",
+                    "side",
+                    "meta_train",
+                    "meta_calibration",
+                    "evaluation_known",
+                    "mae_bps",
+                    "baseline_mae_bps",
+                    "cost_aware_direct_mae_bps",
+                    "brier",
+                    "baseline_brier",
+                    "log_loss",
+                ),
+            )
+            members["shadow_portfolio_results.csv"] = csv_bytes(
+                shadow,
+                (
+                    "task",
+                    "strategy",
+                    "scenario",
+                    "trades",
+                    "gross",
+                    "net",
+                    "net_ci",
+                    "fees",
+                    "funding",
+                    "execution_cost",
+                    "drawdown",
+                    "turnover",
+                    "holds",
+                    "rejects",
+                ),
+            )
+            members["shadow_opportunity_buckets.csv"] = csv_bytes(
+                opportunities,
+                (
+                    "task",
+                    "side",
+                    "known",
+                    "missing",
+                    "positive",
+                    "negative",
+                    "mean_net",
+                    "stress_positive",
+                ),
+            )
+            runs = state["results"]
+            members["per_direction_statistics.csv"] = csv_bytes(
+                opportunities,
+                (
+                    "task",
+                    "side",
+                    "known",
+                    "missing",
+                    "positive",
+                    "negative",
+                    "mean_net",
+                    "stress_positive",
+                ),
+            )
+            members["accumulator_summary.csv"] = csv_bytes(
+                [r for r in shadow if r["strategy"] == "accumulator-top-10"],
+                ("task", "strategy", "scenario", "trades", "net", "net_ci", "drawdown"),
+            )
+            current_funnel = [
+                {
+                    "task": r["task"],
+                    "partition": "evaluation",
+                    **r["finance"]["entry_funnel"],
+                    "engine_blocks": r["finance"].get("engine_blocks"),
+                    "reject_reasons": r["finance"].get("reject_reasons"),
+                }
+                for r in runs
+                if r["finance"].get("entry_funnel")
+            ]
+            if current_funnel:
+                members["filter_funnel.csv"] = csv_bytes(
+                    current_funnel,
+                    (
+                        "task",
+                        "partition",
+                        "opportunities",
+                        "eligible_long",
+                        "eligible_short",
+                        "first_failure",
+                        "all_failures",
+                        "engine_blocks",
+                        "reject_reasons",
+                    ),
+                )
+            members["research_memory_summary.json"] = json_bytes(
+                state.get("memory_summary", {})
+            )
+            members["resource_statistics.csv"] = csv_bytes(
+                [
+                    {
+                        "task": r["task"],
+                        "wall_seconds": r.get("seconds"),
+                        **r.get("timings", {}),
+                    }
+                    for r in runs
+                ],
+                ("task", "wall_seconds", "fit", "predict", "replay"),
+            )
+            members["calibration_metrics.csv"] = csv_bytes(
+                [
+                    {
+                        "task": r["task"],
+                        **{
+                            k: r["decision"].get(k)
+                            for k in (
+                                "calibration_rows",
+                                "inner_start",
+                                "inner_end",
+                                "direction_temperature",
+                            )
+                        },
+                        **r.get("probabilistic", {}).get("calibrated", {}),
+                    }
+                    for r in runs
+                    if "decision" in r
+                ],
+                (
+                    "task",
+                    "calibration_rows",
+                    "inner_start",
+                    "inner_end",
+                    "direction_temperature",
+                    "ece",
+                    "brier",
+                    "log_loss",
+                ),
+            )
+            members["policy_selection.csv"] = csv_bytes(
+                [
+                    {
+                        "task": r["task"],
+                        **item,
+                        "selected": item["rule"] == r["decision"]["rule"],
+                    }
+                    for r in runs
+                    if "decision" in r
+                    for item in r["decision"]["grid"]
+                ],
+                (
+                    "task",
+                    "selected",
+                    "rule",
+                    "trades",
+                    "holds",
+                    "rejects",
+                    "net",
+                    "stress_net",
+                    "drawdown",
+                    "stress",
+                ),
+            )
+            diagnostic = source / "diagnostics"
+            hold_file = diagnostic / "hold_audit.json"
+            hold = (
+                store.read(hold_file)
+                if hold_file.is_file()
+                and hold_file.resolve().is_relative_to(source.resolve())
+                else {}
+            )
+            if hold.get("campaign") == campaign and hold.get("holdout") == "locked":
+                audit_tasks = {r["task"] for r in hold["trials"]}
+                if audit_tasks.issubset({r["task"] for r in runs}):
+                    members["hold_audit.json"] = json_bytes(hold)
+                    members["filter_funnel.csv"] = csv_bytes(
+                        [
+                            {"task": r["task"], **item}
+                            for r in hold["trials"]
+                            for item in r.get("grid", [])
+                        ],
+                        (
+                            "task",
+                            "rule",
+                            "opportunities",
+                            "eligible_long",
+                            "eligible_short",
+                            "first_failure",
+                            "all_failures",
+                            "reasons",
+                            "trades",
+                            "rejects",
+                            "net",
+                            "stress_net",
+                        ),
+                    )
+                    for name in ("hold_audit.md", "hold_audit.csv"):
+                        attachment = diagnostic / name
+                        if attachment.is_file() and attachment.resolve().is_relative_to(
+                            source.resolve()
+                        ):
+                            members[name] = attachment.read_bytes()
+            replay_file = diagnostic / "shadow.json"
+            replay = (
+                store.read(replay_file)
+                if replay_file.is_file()
+                and replay_file.resolve().is_relative_to(source.resolve())
+                else {}
+            )
+            if (
+                replay.get("campaign") == campaign
+                and replay.get("holdout") == "locked"
+                and {r["task"] for r in replay["results"]}.issubset(
+                    {r["task"] for r in runs}
+                )
+            ):
+                members["historical_shadow_replay.json"] = json_bytes(replay)
+                members["ablation_comparison.csv"] = csv_bytes(
+                    [
+                        {
+                            "task": r["task"],
+                            "candidate": r["candidate"],
+                            "strategy": p["strategy"],
+                            "legacy_net": r["legacy_net"],
+                            "legacy_stress": r["legacy_stress"],
+                            "legacy_trades": r["legacy_trades"],
+                            "net": p["normal"]["net"],
+                            "stress_net": p["stress"]["net"],
+                            "trades": p["normal"]["trades"],
+                        }
+                        for r in replay["results"]
+                        for p in r["portfolios"]
+                    ],
+                    (
+                        "task",
+                        "candidate",
+                        "strategy",
+                        "legacy_net",
+                        "legacy_stress",
+                        "legacy_trades",
+                        "net",
+                        "stress_net",
+                        "trades",
+                    ),
+                )
+            coverage["unavailable_reports"] = [
+                name
+                for name in (
+                    "hold_audit.json",
+                    "filter_funnel.csv",
+                    "ablation_comparison.csv",
+                    "test_results.json",
+                )
+                if name not in members
+            ]
+            for name, data in members.items():
+                archive.writestr(name, data)
+                files[name] = {
+                    "sha256": hashlib.sha256(data).hexdigest(),
+                    "bytes": len(data),
+                }
+            archive.writestr(
+                "manifest.json",
+                json_bytes(
+                    {
+                        **meta,
+                        "schema": "hallai-ai-context/2",
+                        "files": files,
+                        "coverage": coverage,
+                    }
+                ),
+            )
+        if tmp.stat().st_size > MAX_ZIP:
+            raise ExportTooLarge("ZIP превышает 512 МиБ. Выберите компактный отчёт.")
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return path
 
 
@@ -430,6 +838,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("campaign")
     parser.add_argument("--output", type=Path, default=store.STATE / "exports")
+    parser.add_argument("--compact", action="store_true", help="Исключить массивы NPZ")
     parser.add_argument(
         "--since", type=Path, help="Предыдущий ZIP для сравнения прогресса"
     )
@@ -438,7 +847,7 @@ def main():
     if args.since:
         with ZipFile(args.since) as archive:
             previous = json.loads(archive.read("research_summary.json"))
-    print(export(args.campaign, args.output, previous))
+    print(export(args.campaign, args.output, previous, full=not args.compact))
 
 
 if __name__ == "__main__":

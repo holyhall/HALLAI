@@ -183,3 +183,9 @@
     text-align: left;
   }
 }
+.campaign-report a.campaign-zip {
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font-weight: 700;
+  padding: 8px 12px;
+}

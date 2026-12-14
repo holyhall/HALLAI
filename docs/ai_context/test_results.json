@@ -1,0 +1,22 @@
+{
+  "protocol": "adaptive-intelligence/1",
+  "date_utc": "2026-12-14",
+  "environment": {
+    "os": "Windows",
+    "python": "3.13.14",
+    "torch": "2.10.0+cu128",
+    "cuda": "12.8",
+    "node": "26.15.0",
+    "gpu": "GeForce RTX 3060 12 GB"
+  },
+  "checks": [
+    {"command": "python -m pytest -q", "exit": 0, "passed": 74},
+    {"command": "ruff check hall scripts tests", "exit": 0},
+    {"command": "npm run lint", "exit": 0},
+    {"command": "npm run build", "exit": 0, "includes": ["TypeScript", "Vite"]},
+    {"check": "historical HOLD audit", "exit": 0, "trials": 165, "exact_replays": 6},
+    {"check": "isolated adaptive campaign", "device": "cuda", "campaign": "6d500c37e64d4c03", "exit": 0, "trials": 20, "meta_npz": 12, "holdout": "locked"},
+    {"check": "isolated adaptive campaign", "device": "cpu", "campaign": "72dfbb2e2cf6449b", "exit": 0, "trials": 6, "holdout": "locked"},
+    {"check": "Chromium download and manifest validation", "exit": 0, "campaign": "10c0054537524327", "modes": ["full", "compact"], "checked_raw_npz": 165}
+  ]
+}

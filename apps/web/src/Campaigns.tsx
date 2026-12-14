@@ -50,7 +50,7 @@ type Config = {
   fee_bps: number
   spread_bps: number
   delay_s: number
-  research_mode?: 'prediction' | 'profit' | 'balanced'
+  research_mode?: 'prediction' | 'profit' | 'balanced' | 'intelligence'
 }
 type Item = { id: string; state: string; config: Config; created: number }
 type Stats = {
@@ -132,6 +132,18 @@ type Detail = Item & {
   holdout_start?: number
   eta?: number[]
   verdict?: string
+  latest_diagnostic?: {
+    task: string
+    candidate: string
+    shadow: {
+      rows: number
+      portfolios: { strategy: string; signaled_long: number; signaled_short: number; normal: Stats; stress: Stats }[]
+      hold_vs_point: { known: number; avoided_losses: number; missed_gains: number; mean_regret_usdt: number | null }
+    }
+    decision?: { rule: { active: boolean }; calibration_rows: number }
+    judge?: { predictive_candidate: boolean }
+    meta?: { status: string }
+  }
   financial_ranking?: {
     candidate: string
     level: number
@@ -143,6 +155,7 @@ type Detail = Item & {
     min_trades: number
     positive_all: boolean
     positive_lower_ci_all: boolean
+    confirmed_development?: boolean
   }[]
 }
 type List = {
@@ -202,6 +215,13 @@ export function Campaigns() {
   const [slippage, setSlippage] = useState(0)
   const [threshold, setThreshold] = useState(1)
   const [funding, setFunding] = useState('')
+  const [calibrationWindows, setCalibrationWindows] = useState(8192)
+  const [shadowWindows, setShadowWindows] = useState(1024)
+  const [predictiveBudget, setPredictiveBudget] = useState(40)
+  const [shadow, setShadow] = useState(true)
+  const [meta, setMeta] = useState(true)
+  const [accumulator, setAccumulator] = useState(false)
+  const [judge, setJudge] = useState(true)
   const financialMode = profile.includes('Adaptive') && mode !== 'prediction'
   useEffect(() => {
     let active = true
@@ -246,6 +266,44 @@ export function Campaigns() {
     base = '/campaigns/' + d?.id,
     running = d?.state === 'running',
     paused = d?.state === 'paused'
+  function adaptivePreset() {
+    setProfile('Continuous Adaptive')
+    setMode('intelligence')
+    setHours(9)
+    setHorizonDefaults()
+    setWizard(true)
+  }
+  function setHorizonDefaults() {
+    setHorizons([300, 900, 1800, 3600])
+    setFamilies(models)
+    setDevelopmentScope('full')
+    setRepeat(false)
+    setUseMemory(true)
+    setExploration(30)
+    setFolds(3)
+    setLimit(300)
+    setReserve(10)
+    setPlateau(10)
+    setBalance(200)
+    setPosition(100)
+    setExposure(100)
+    setDrawdown(10)
+    setLoss(20)
+    setFee(4)
+    setSpread(2)
+    setSlippage(1)
+    setDelay(1)
+    setThreshold(1)
+    setAutoThreshold(true)
+    setFunding('')
+    setCalibrationWindows(8192)
+    setShadowWindows(1024)
+    setPredictiveBudget(40)
+    setShadow(true)
+    setMeta(true)
+    setAccumulator(false)
+    setJudge(true)
+  }
   const launch = () =>
     send(
       '/campaigns',
@@ -270,6 +328,12 @@ export function Campaigns() {
           ? { development_scope: developmentScope }
           : {}),
         fee_bps: fee,
+        ...(financialMode && mode === 'intelligence' ? {
+          calibration_windows: calibrationWindows,
+          shadow_windows: shadowWindows,
+          predictive_budget: predictiveBudget / 100,
+          shadow, meta, accumulator, judge,
+        } : {}),
         spread_bps: spread,
         delay_s: delay,
         ...(financialMode
@@ -327,6 +391,9 @@ export function Campaigns() {
         >
           <Play size={16} />
           Night Adaptive — 6 часов
+        </button>
+        <button onClick={adaptivePreset}>
+          HALLAI 3.0 — 9 часов
         </button>
         <button onClick={() => setWizard((v) => !v)}>
           <Plus size={16} />
@@ -432,6 +499,7 @@ export function Campaigns() {
                       <option value="prediction">Prediction First</option>
                       <option value="profit">Profit First</option>
                       <option value="balanced">Balanced</option>
+                      <option value="intelligence">Adaptive Intelligence</option>
                     </select>
                   </Field>
                   {financialMode && (
@@ -474,6 +542,30 @@ export function Campaigns() {
                           placeholder="По архиву" onChange={(e) => setFunding(e.target.value)} />
                       </Field>
                     </>
+                  )}
+                  {mode === 'intelligence' && (
+                    <details>
+                      <summary>Параметры Adaptive Intelligence</summary>
+                      <p>Все исследования и позиции виртуальные.</p>
+                      {([
+                        ['Калибровочные окна', calibrationWindows, setCalibrationWindows, 256, 32768],
+                        ['Окна Shadow', shadowWindows, setShadowWindows, 256, 4096],
+                        ['Доля прогнозного продвижения, %', predictiveBudget, setPredictiveBudget, 0, 100],
+                      ] as const).map(([name, value, update, min, max]) => (
+                        <Field key={name} label={name}>
+                          <input type="number" required min={min} max={max} step="1" value={value}
+                            onChange={(e) => update(+e.target.value)} />
+                        </Field>
+                      ))}
+                      {([
+                        ['Shadow', shadow, setShadow], ['Meta', meta, setMeta],
+                        ['Accumulator', accumulator, setAccumulator], ['Judge', judge, setJudge],
+                      ] as const).map(([name, value, update]) => (
+                        <label key={name}>
+                          <input type="checkbox" checked={value} onChange={(e) => update(e.target.checked)} /> {name}{' '}
+                        </label>
+                      ))}
+                    </details>
                   )}
                   {profile === 'Continuous Adaptive' && (
                     <label>
@@ -529,7 +621,7 @@ export function Campaigns() {
                   <Field label="Резерв времени, %">
                     <input
                       type="number"
-                      min="5"
+                      min="0"
                       max="10"
                       required
                       value={reserve}
@@ -677,6 +769,32 @@ export function Campaigns() {
           </div>
           {(d.error || d.clock.reason) && <div className="notice">{d.error || d.clock.reason}</div>}
           {adaptiveDetail(d) && <AdaptiveView d={d} />}
+          {d.latest_diagnostic && (
+            <Panel title="Исследовательские стратегии Shadow">
+              <div className="inside">
+                <p>{d.latest_diagnostic.candidate} · {d.latest_diagnostic.shadow.rows} оценочных окон · диагностический результат</p>
+                {d.latest_diagnostic.decision && (
+                  <p>{d.latest_diagnostic.decision.rule.active ? 'Выбрано правило входа' : 'HOLD · торговое правило не допущено'}
+                    {' · '}калибровка {d.latest_diagnostic.decision.calibration_rows} окон.</p>
+                )}
+                <p>При сравнении HOLD с направлением прогноза предотвращено убытков {d.latest_diagnostic.shadow.hold_vs_point.avoided_losses}
+                  {' · '}упущено прибыльных возможностей {d.latest_diagnostic.shadow.hold_vs_point.missed_gains}
+                  {' · '}известных исходов {d.latest_diagnostic.shadow.hold_vs_point.known}.</p>
+              </div>
+              <div className="tablewrap">
+                <table>
+                  <thead><tr><th>Диагностика</th><th>Сигналы LONG / SHORT</th><th>Сделки</th><th>Net, USDT</th><th>Стресс, USDT</th><th>Просадка, %</th></tr></thead>
+                  <tbody>{d.latest_diagnostic.shadow.portfolios.map((x) => (
+                    <tr key={x.strategy}>
+                      <td>{x.strategy}</td><td>{x.signaled_long} / {x.signaled_short}</td>
+                      <td>{x.normal.trades}</td><td>{fmt(x.normal.net, 4)}</td><td>{fmt(x.stress.net, 4)}</td>
+                      <td>{fmt(x.normal.drawdown == null ? null : 100 * x.normal.drawdown)}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            </Panel>
+          )}
           {!!d.financial_ranking?.length && (
             <Panel title="Торговые стратегии · проверка на development">
               <div className="tablewrap">
@@ -693,7 +811,9 @@ export function Campaigns() {
                         <td>{fmt(row.mean_net, 4)}</td><td>{fmt(row.worst_stress_net, 4)}</td>
                         <td>{fmt(row.max_drawdown * 100, 2)}%</td><td>{row.min_trades}</td>
                         <td>{!row.complete ? 'Частично' : row.positive_all
-                          ? row.positive_lower_ci_all ? 'Положительный development' : 'Интервал включает ноль или недоступен'
+                          ? row.confirmed_development === true ? 'Положительный development с поправкой'
+                            : row.confirmed_development === false ? 'Ожидается подтверждение с поправкой'
+                            : row.positive_lower_ci_all ? 'Положительный development' : 'Интервал включает ноль или недоступен'
                           : 'Критерий устойчивости не пройден'}</td>
                       </tr>
                     ))}
@@ -915,6 +1035,13 @@ export function Campaigns() {
           )}
           <Panel title="Отчёты и финальная оценка" extra={<Flag size={16} />}>
             <div className="inside">
+              {d.results.length > 0 ? (
+                <div className="campaign-report">
+                  <a className="campaign-zip" href={'/api' + base + '/ai-context'} download>Скачать полный отчёт (ZIP)</a>
+                  <a href={'/api' + base + '/ai-context?compact=true'} download>Компактный ZIP</a>
+                  {running && <small>Снимок завершённых испытаний на момент скачивания</small>}
+                </div>
+              ) : <p>Полный ZIP будет доступен после первого завершённого испытания.</p>}
               <div className="campaign-report">
                 <b>Аудит предыдущей Night</b>
                 {['md', 'json', 'csv'].map((f) => (

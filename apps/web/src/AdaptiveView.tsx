@@ -117,6 +117,7 @@ const phases: Record<string, string> = {
   refinement: 'Уточнение',
   scale: 'Масштабирование',
   'scale-final': 'Расширенная выборка',
+  'predictive-scale': 'Прогнозное продвижение',
   confirmation: 'Подтверждение',
 }
 export function adaptiveDetail(d: {
