@@ -3,6 +3,7 @@
 import csv
 import io
 import time
+from collections import Counter
 from decimal import ROUND_HALF_EVEN
 from decimal import Decimal as D
 
@@ -49,6 +50,7 @@ class Ledger:
         self.last_close = None
         self.risk_locked = False
         self.holds = 0
+        self.engine_blocks = Counter()
 
     def reject(self, t, reason):
         self.decisions.append({"time": t, "reason": reason})
@@ -70,6 +72,16 @@ class Ledger:
         self, t, pred, decision=None, observed=None, *, volatility=0, probability=None
     ):
         if self.interrupted or self.pending or self.position or self.risk_locked:
+            blocker = (
+                "interrupted"
+                if self.interrupted
+                else "risk_locked"
+                if self.risk_locked
+                else "pending"
+                if self.pending
+                else "position"
+            )
+            self.engine_blocks[blocker] += 1
             self.holds += 1
             return
         action = self.rule.decide(pred, volatility, probability)
@@ -230,6 +242,9 @@ class Ledger:
             "max_drawdown": float(self.dd),
             "rejects": len(self.decisions),
             "holds": self.holds,
+            "engine_blocks": dict(self.engine_blocks),
+            "reject_reasons": dict(Counter(item["reason"] for item in self.decisions)),
+            "closed_by_side": dict(Counter(item["side"] for item in self.ledger)),
             "risk_locked": self.risk_locked,
             "open_position": self.position is not None,
             "interrupted": self.interrupted,
