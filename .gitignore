@@ -8,4 +8,7 @@ node_modules/
 apps/web/dist/
 *.pyc
 .playwright/
+.env
+.env.*
+!.env.example
 
