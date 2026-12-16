@@ -429,6 +429,24 @@ def execute_adaptive(job, cfg):
             tick()
             pending = state.get("pending")
             if pending is None:
+                if plan.get("version") == "adaptive-ensemble/1":
+                    from .ensemble import advance
+
+                    advance(
+                        dest,
+                        state,
+                        b,
+                        targets,
+                        cfg,
+                        remaining,
+                        tick,
+                        save,
+                        [
+                            r["ensemble_source"]
+                            for r in plan.get("memory", [])
+                            if r["exact"] and "ensemble_source" in r
+                        ],
+                    )
                 consumed = set(state["tasks"])
                 selection, reason = policy.proposal(
                     {**plan, "wall_seconds": clock["limit"]},
@@ -615,6 +633,28 @@ def execute_adaptive(job, cfg):
                         code=plan["code"],
                         seconds=time.monotonic() - ts,
                     )
+                    if plan.get("version") == "adaptive-ensemble/1":
+                        parent = next(
+                            (r for r in state["results"] if r["task"] == sp["parent"]),
+                            None,
+                        )
+                        if parent is not None:
+                            comparable = (
+                                parent["context"]["evaluation_protocol"]
+                                == row["context"]["evaluation_protocol"]
+                            )
+                            row["promotion_comparison"] = {
+                                "parent": parent["task"],
+                                "evaluation_comparable": comparable,
+                                "skill_before": parent["skill"],
+                                "skill_after": row["skill"],
+                                "net_before": parent["finance"]["net"],
+                                "net_after": row["finance"]["net"],
+                                "windows_before": parent["context"]["train_windows"],
+                                "windows_after": row["context"]["train_windows"],
+                                "fit": "fresh",
+                                "checkpoint": key,
+                            }
                     row["registry_status"] = (
                         "baseline"
                         if sp["family"] in policy.BASELINES and sp["variant"] == "base"

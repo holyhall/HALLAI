@@ -1,6 +1,7 @@
 """Measured model comparisons on disjoint inner and outer validation periods."""
 
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -315,8 +316,12 @@ def evaluate(b, ix, pred, cfg, mult, tick=lambda: None, *, rule=None, probabilit
     )
     reliable = complete and not out["interrupted"] and not out["open_position"]
     correction = (
-        0.05 / (2 + 4 * len(cfg.get("horizons", [scenario.horizon])))
-        if cfg.get("research_mode") == "intelligence"
+        0.05
+        / (
+            cfg.get("deep_candidates", 2)
+            + 4 * len(cfg.get("horizons", [scenario.horizon]))
+        )
+        if cfg.get("research_mode") in ("intelligence", "ensemble")
         else None
     )
     interval = (
@@ -326,6 +331,9 @@ def evaluate(b, ix, pred, cfg, mult, tick=lambda: None, *, rule=None, probabilit
     )
     return {
         "trades": out["closed"],
+        "win_rate": out["hit_rate"],
+        "profitable_trades": sum(float(r["net"]) > 0 for r in ledger.ledger),
+        "losing_trades": sum(float(r["net"]) < 0 for r in ledger.ledger),
         "rejects": out["rejects"],
         "holds": out["holds"],
         "risk_locked": out["risk_locked"],
@@ -427,7 +435,7 @@ def trial(
     dest.mkdir(parents=True, exist_ok=True)
     tag = cand["model"]
     profit = cfg.get("research_mode", "prediction") != "prediction"
-    intelligence = cfg.get("research_mode") == "intelligence"
+    intelligence = cfg.get("research_mode") in ("intelligence", "ensemble")
     c = training or config(
         m,
         cand if tag != "Momentum" else {"model": "Zero"},
@@ -487,6 +495,18 @@ def trial(
     logits = quantiles = None
     calibration_windows = cfg.get("calibration_windows", 8192) if intelligence else 2048
     inner = s.splits["validation"][-calibration_windows:]
+    if cfg.get("research_mode") == "ensemble":
+        validation = s.splits["validation"]
+        end_fit = len(validation) // 5
+        purge = c.horizons[0] // 60 + 2
+        start_inner = np.searchsorted(
+            validation, validation[end_fit - 1] + purge, side="right"
+        )
+        inner = validation[start_inner:][-calibration_windows:]
+        s = replace(s, splits={**s.splits, "validation": validation[:end_fit]})
+        info["stack_fit_boundary"] = (
+            int(b["available_at"][validation[end_fit - 1]]) + c.horizons[0]
+        )
 
     def baseline(indices):
         return (
@@ -500,7 +520,8 @@ def trial(
         )
 
     if tag.startswith("HALL"):
-        net, info = neural.train_net(c, s, dest, metric, tick)
+        net, trained = neural.train_net(c, s, dest, metric, tick)
+        info.update(trained)
 
         def predict(indices):
             return neural.predict_net(net, s.x, indices, c.window, batch, tick)[0]
@@ -664,7 +685,7 @@ def trial(
                 ]
             ),
             "selection": trial_metrics.fingerprint(
-                [info["decision"], "adaptive-intelligence/1"]
+                [info["decision"], cfg.get("research_mode")]
             ),
         }
     return dict(

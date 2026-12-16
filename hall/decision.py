@@ -105,7 +105,7 @@ def choose(ix, pred, actual, probability, cfg, evaluation, replay):
     bias = float(np.mean(actual[:cut] - pred[:cut]))
     cost = 2 * cfg["fee_bps"] + cfg["spread_bps"] + 2 * cfg.get("slippage_bps", 0)
     candidates = []
-    strict_risk = cfg.get("research_mode") == "intelligence"
+    strict_risk = cfg.get("research_mode") in ("intelligence", "ensemble")
     parts = [slice(start, None)]
     if strict_risk:
         middle = (start + len(ix)) // 2

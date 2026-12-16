@@ -50,7 +50,7 @@ type Config = {
   fee_bps: number
   spread_bps: number
   delay_s: number
-  research_mode?: 'prediction' | 'profit' | 'balanced' | 'intelligence'
+  research_mode?: 'prediction' | 'profit' | 'balanced' | 'intelligence' | 'ensemble'
 }
 type Item = { id: string; state: string; config: Config; created: number }
 type Stats = {
@@ -132,6 +132,14 @@ type Detail = Item & {
   holdout_start?: number
   eta?: number[]
   verdict?: string
+  ensemble_results?: Record<string, {
+    category: string
+    status: string
+    horizon: number
+    fold: number
+    source?: { task: string; model: string }[]
+    results?: { method: string; admitted: boolean; normal: Stats; stress: Stats }[]
+  }>
   latest_diagnostic?: {
     task: string
     candidate: string
@@ -222,6 +230,12 @@ export function Campaigns() {
   const [meta, setMeta] = useState(true)
   const [accumulator, setAccumulator] = useState(false)
   const [judge, setJudge] = useState(true)
+  const [ensembleMode, setEnsembleMode] = useState('mixed')
+  const [ensembleSize, setEnsembleSize] = useState(3)
+  const [methods, setMethods] = useState(['mean', 'vote', 'quality', 'stack', 'regime'])
+  const [budgetShares, setBudgetShares] = useState([30, 30, 20, 20])
+  const [deepCandidates, setDeepCandidates] = useState(4)
+  const [memory, setMemory] = useState([120, 600, 1800, -600])
   const financialMode = profile.includes('Adaptive') && mode !== 'prediction'
   useEffect(() => {
     let active = true
@@ -266,11 +280,20 @@ export function Campaigns() {
     base = '/campaigns/' + d?.id,
     running = d?.state === 'running',
     paused = d?.state === 'paused'
-  function adaptivePreset() {
+  function adaptivePreset(v4 = false) {
     setProfile('Continuous Adaptive')
-    setMode('intelligence')
-    setHours(9)
+    setMode(v4 ? 'ensemble' : 'intelligence')
+    setHours(v4 ? 24 : 9)
     setHorizonDefaults()
+    if (v4) {
+      setAccumulator(true)
+      setEnsembleMode('mixed')
+      setEnsembleSize(3)
+      setMethods(['mean', 'vote', 'quality', 'stack', 'regime'])
+      setBudgetShares([30, 30, 20, 20])
+      setDeepCandidates(4)
+      setMemory([120, 600, 1800, -600])
+    }
     setWizard(true)
   }
   function setHorizonDefaults() {
@@ -328,11 +351,15 @@ export function Campaigns() {
           ? { development_scope: developmentScope }
           : {}),
         fee_bps: fee,
-        ...(financialMode && mode === 'intelligence' ? {
+        ...(financialMode && (mode === 'intelligence' || mode === 'ensemble') ? {
           calibration_windows: calibrationWindows,
           shadow_windows: shadowWindows,
           predictive_budget: predictiveBudget / 100,
           shadow, meta, accumulator, judge,
+        } : {}),
+        ...(financialMode && mode === 'ensemble' ? {
+          ensemble_mode: ensembleMode, ensemble_size: ensembleSize, ensemble_methods: methods,
+          research_budget: budgetShares, deep_candidates: deepCandidates, accumulator_memory: memory,
         } : {}),
         spread_bps: spread,
         delay_s: delay,
@@ -392,9 +419,10 @@ export function Campaigns() {
           <Play size={16} />
           Night Adaptive — 6 часов
         </button>
-        <button onClick={adaptivePreset}>
+        <button onClick={() => adaptivePreset()}>
           HALLAI 3.0 — 9 часов
         </button>
+        <button onClick={() => adaptivePreset(true)}>HALLAI 4.0 — 24 часа</button>
         <button onClick={() => setWizard((v) => !v)}>
           <Plus size={16} />
           Новая кампания
@@ -500,6 +528,7 @@ export function Campaigns() {
                       <option value="profit">Profit First</option>
                       <option value="balanced">Balanced</option>
                       <option value="intelligence">Adaptive Intelligence</option>
+                      <option value="ensemble">Ensemble &amp; Adaptive Decision</option>
                     </select>
                   </Field>
                   {financialMode && (
@@ -543,7 +572,7 @@ export function Campaigns() {
                       </Field>
                     </>
                   )}
-                  {mode === 'intelligence' && (
+                  {(mode === 'intelligence' || mode === 'ensemble') && (
                     <details>
                       <summary>Параметры Adaptive Intelligence</summary>
                       <p>Все исследования и позиции виртуальные.</p>
@@ -564,6 +593,28 @@ export function Campaigns() {
                         <label key={name}>
                           <input type="checkbox" checked={value} onChange={(e) => update(e.target.checked)} /> {name}{' '}
                         </label>
+                      ))}
+                    </details>
+                  )}
+                  {mode === 'ensemble' && (
+                    <details>
+                      <summary>Ансамбли и бюджет</summary>
+                      <Field label="Состав исследования">
+                        <select value={ensembleMode} onChange={(e) => setEnsembleMode(e.target.value)}>
+                          <option value="mixed">Смешанный</option><option value="single">Одиночные модели</option><option value="ensemble">Ансамбли с базовыми моделями</option>
+                        </select>
+                      </Field>
+                      <Field label="Семейств в ансамбле"><input type="number" min={2} max={4} value={ensembleSize} onChange={(e) => setEnsembleSize(+e.target.value)} /></Field>
+                      <Field label="Кандидатов на углубление"><input type="number" min={1} max={12} value={deepCandidates} onChange={(e) => setDeepCandidates(+e.target.value)} /></Field>
+                      {['Одиночные, %', 'Ансамбли, %', 'Аккумулятор, %', 'Подтверждение, %'].map((name, i) => (
+                        <Field key={name} label={name}><input type="number" min={0} max={100} value={budgetShares[i]} onChange={(e) => setBudgetShares((old) => old.map((v, j) => i === j ? +e.target.value : v))} /></Field>
+                      ))}
+                      {([['mean','Среднее'],['vote','Голосование'],['quality','По качеству'],['stack','Ridge stacking'],['regime','По режиму']] as const).map(([key, name]) => (
+                        <label key={key}><input type="checkbox" checked={methods.includes(key)} disabled={methods.length === 1 && methods.includes(key)} onChange={(e) => setMethods((p) => e.target.checked ? [...p, key] : p.filter((x) => x !== key))} /> {name}{' '}</label>
+                      ))}
+                      <p>Память аккумулятора</p>
+                      {([120, 600, 1800, -600]).map((n) => (
+                        <label key={n}><input type="checkbox" checked={memory.includes(n)} disabled={memory.length === 1 && memory.includes(n)} onChange={(e) => setMemory((p) => e.target.checked ? [...p, n] : p.filter((x) => x !== n))} /> {n > 0 ? n / 60 + ' мин' : 'Адаптивная'}{' '}</label>
                       ))}
                     </details>
                   )}
@@ -769,6 +820,19 @@ export function Campaigns() {
           </div>
           {(d.error || d.clock.reason) && <div className="notice">{d.error || d.clock.reason}</div>}
           {adaptiveDetail(d) && <AdaptiveView d={d} />}
+          {!!Object.keys(d.ensemble_results ?? {}).length && (
+            <Panel title="Ансамбли и аккумулятор · диагностические результаты">
+              <div className="tablewrap"><table>
+                <thead><tr><th>Семейства и метод</th><th>Фолд / мин</th><th>Сделки</th><th>Net / Stress, USDT</th><th>Profit Factor</th><th>Просадка, %</th><th>Внутренний допуск</th></tr></thead>
+                <tbody>{Object.entries(d.ensemble_results ?? {}).flatMap(([id, run]) => (run.results ?? []).map((r) => (
+                  <tr key={id + r.method}><td>{run.source?.map((s) => s.model).join(' + ')} · {r.method}</td>
+                    <td>{run.fold} / {run.horizon / 60}</td><td>{r.normal.trades}</td>
+                    <td>{fmt(r.normal.net, 4)} / {fmt(r.stress.net, 4)}</td><td>{fmt(r.normal.profit_factor)}</td>
+                    <td>{fmt(r.normal.drawdown == null ? null : 100 * r.normal.drawdown)}</td><td>{r.admitted ? 'Есть' : 'Нет'}</td></tr>
+                )))}</tbody>
+              </table></div>
+            </Panel>
+          )}
           {d.latest_diagnostic && (
             <Panel title="Исследовательские стратегии Shadow">
               <div className="inside">

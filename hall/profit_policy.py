@@ -78,24 +78,34 @@ def proposal(plan, rows, attempted, remaining, estimate):
         key=lambda r: quality(r, plan),
         reverse=True,
     )
-    intelligence = plan.get("version") == "adaptive-intelligence/1"
+    v4 = plan.get("version") == "adaptive-ensemble/1"
+    intelligence = v4 or plan.get("version") == "adaptive-intelligence/1"
     predictive_shortlist = []
     if intelligence and plan.get("judge") and plan["predictive_budget"] > 0:
         best_by_model = {}
         for items in groups.values():
             for row in items:
                 sp = row["spec"]
-                if sp["family"] in ("Zero", "Momentum") or not predictive(row):
+                speculative = (
+                    v4
+                    and row.get("skill") is not None
+                    and row["skill"] > 0
+                    and row.get("skill_ci")
+                )
+                if sp["family"] in ("Zero", "Momentum") or not (
+                    predictive(row) or speculative
+                ):
                     continue
-                previous = best_by_model.get(sp["model"])
+                tag = (sp["model"], sp["horizon"]) if v4 else sp["model"]
+                previous = best_by_model.get(tag)
                 key = (sp["level"], row["skill_ci"][0], row["skill"], -row["seconds"])
                 if previous is None or key > previous[0]:
-                    best_by_model[sp["model"]] = (key, row)
+                    best_by_model[tag] = (key, row)
         predictive_shortlist = [
             row
             for _, row in sorted(
                 best_by_model.values(), key=lambda item: item[0], reverse=True
-            )[:2]
+            )[: plan.get("deep_candidates", 2)]
         ]
     predictive_slots = int(plan["max_trials"] * plan.get("predictive_budget", 0))
     used_predictive = sum(
@@ -143,7 +153,9 @@ def proposal(plan, rows, attempted, remaining, estimate):
                 high, stale = value, 0
             elif r["spec"]["phase"] == "refinement":
                 stale += 1
-        if stale < plan["plateau_trials"]:
+        if stale < plan["plateau_trials"] and (
+            not v4 or plan.get("ensemble_mode") != "ensemble"
+        ):
             variants = ["regularization", "recent", "no-derivatives"]
             variants += [f"search-{i}" for i in range(1, 4 if intelligence else 7)]
             for variant in variants:
@@ -171,7 +183,7 @@ def proposal(plan, rows, attempted, remaining, estimate):
             screen.append(
                 (child, "Повышение fidelity после положительного стресс-сценария", row)
             )
-    if explore:
+    if explore or v4:
         refinements.sort(
             key=lambda item: len(groups[item[0]["family"], item[0]["horizon"]])
         )
@@ -185,11 +197,11 @@ def proposal(plan, rows, attempted, remaining, estimate):
             continue
         represented.add(sp["model"])
         finalists.append(row)
-        if len(finalists) == 2:
+        if len(finalists) == plan.get("deep_candidates", 2):
             break
     for row in predictive_shortlist:
         model = row["spec"]["model"]
-        if len(finalists) >= 2:
+        if len(finalists) >= plan.get("deep_candidates", 2):
             break
         if model not in represented:
             finalists.append(row)
@@ -236,11 +248,29 @@ def proposal(plan, rows, attempted, remaining, estimate):
                     )
                 )
     confirming = any(s["id"] in attempted for s, _, _ in confirmation)
+    if v4 and plan["research_budget"][3]:
+        confirming |= (
+            remaining <= plan["wall_seconds"] * plan["research_budget"][3] / 100
+        )
+        confirmation.sort(
+            key=lambda item: (
+                item[0]["fold"] == plan["confirm_folds"][-1],
+                item[0]["seed"] != 42,
+                item[2] is None,
+                item[0]["horizon"],
+                item[0]["fold"],
+            )
+        )
     reserved = min(
         len(confirmation),
         max(0, plan["max_trials"] - len(plan["families"]) * len(horizons)),
     )
     confirming |= len(attempted) >= plan["max_trials"] - reserved
+    screening_seconds = (
+        sum(r["seconds"] for r in rows if r["fold"] == 0 and not r.get("source"))
+        if v4
+        else 0
+    )
     reserve_report = min(60, max(4, plan["wall_seconds"] * 0.012))
     confirm_cost = sum(
         estimate(s)[1]
@@ -252,6 +282,15 @@ def proposal(plan, rows, attempted, remaining, estimate):
         if sp["id"] in attempted or sp["id"] in remembered:
             continue
         lo, hi = estimate(sp)
+        if (
+            v4
+            and sp["fold"] == 0
+            and sp["phase"] != "screening"
+            and screening_seconds + hi
+            > plan["wall_seconds"] * plan["research_budget"][0] / 100
+        ):
+            declined = True
+            continue
         reserve = reserve_report
         if sp["phase"] != "confirmation":
             reserve = max(
@@ -317,7 +356,7 @@ def leaderboard(rows, plan):
                 and len(usable) == len(expected)
                 and all((r["finance"].get("net_ci") or [0])[0] > 0 for r in usable),
                 "confirmed_development": plan.get("version")
-                == "adaptive-intelligence/1"
+                in ("adaptive-intelligence/1", "adaptive-ensemble/1")
                 and observed == expected
                 and len(usable) == len(expected)
                 and all(

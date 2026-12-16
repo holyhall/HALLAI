@@ -30,6 +30,18 @@ def protocol(plan):
                 *(("horizons", "plateau_trials") if "research_mode" in plan else ()),
                 *(
                     (
+                        "ensemble_mode",
+                        "ensemble_size",
+                        "ensemble_methods",
+                        "research_budget",
+                        "deep_candidates",
+                        "accumulator_memory",
+                    )
+                    if plan.get("version") == "adaptive-ensemble/1"
+                    else ()
+                ),
+                *(
+                    (
                         "calibration_windows",
                         "shadow_windows",
                         "predictive_budget",
@@ -110,6 +122,32 @@ def prior(plan):
                         "fold": r["fold"],
                         "source": record["campaign"],
                         "exact": record["implementation"] == plan["implementation"],
+                        **(
+                            {
+                                "ensemble_source": {
+                                    k: r.get(k)
+                                    for k in (
+                                        "model",
+                                        "context",
+                                        "scope",
+                                        "start",
+                                        "end",
+                                        "rows",
+                                        "task",
+                                        "spec",
+                                        "fold",
+                                        "decision",
+                                        "stack_fit_boundary",
+                                        "predictions_sha256",
+                                    )
+                                }
+                                | {"campaign": record["campaign"]}
+                            }
+                            if plan.get("version") == "adaptive-ensemble/1"
+                            and r.get("predictions_sha256")
+                            and r.get("decision")
+                            else {}
+                        ),
                         **(
                             {
                                 k: r.get(k)

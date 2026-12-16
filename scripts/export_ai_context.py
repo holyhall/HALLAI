@@ -536,6 +536,16 @@ def export(campaign, output, previous=None, *, full=True, runtime_state=None):
             members["signal_summary.json"] = json_bytes(
                 {"metadata": meta, "trials": signals}
             )
+            members["ensemble_results.json"] = json_bytes(
+                state.get("ensemble_results", {})
+            )
+            members["promotion_comparison.json"] = json_bytes(
+                [
+                    {"task": r["task"], **r["promotion_comparison"]}
+                    for r in state["results"]
+                    if "promotion_comparison" in r
+                ]
+            )
             members["split_manifest.json"] = json_bytes(
                 {
                     "dataset": meta["dataset"],

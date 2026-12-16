@@ -110,7 +110,7 @@ def design(cfg, code, audit):
             max_drawdown=cfg.get("max_drawdown") or 0.1,
             families=[k for k in BASE if k in families],
         )
-    if mode == "intelligence":
+    if mode in ("intelligence", "ensemble"):
         plan.update(
             version="adaptive-intelligence/1",
             objective="Раздельная прогнозная и экономическая проверка",
@@ -125,6 +125,22 @@ def design(cfg, code, audit):
         )
         if not short:
             plan["inner"] = [cfg["calibration_windows"]] * 2
+    if mode == "ensemble":
+        plan.update(
+            version="adaptive-ensemble/1",
+            objective="Одиночные модели, ансамбли и решения после расходов",
+            **{
+                name: cfg[name]
+                for name in (
+                    "ensemble_mode",
+                    "ensemble_size",
+                    "ensemble_methods",
+                    "research_budget",
+                    "deep_candidates",
+                    "accumulator_memory",
+                )
+            },
+        )
     return plan
 
 
@@ -180,6 +196,10 @@ def spec(
             )
     if "research_mode" in plan:
         config["horizon"] = horizon
+    if plan["version"] == "adaptive-ensemble/1":
+        config["validation_level"] = (
+            3 if fold == plan["confirm_folds"][-1] else 2 if fold else min(level, 1)
+        )
     identity = fingerprint(
         [
             plan["version"],

@@ -73,8 +73,24 @@ class Campaign(Strict):
     use_memory: bool = True
     exploration: float = Field(0.30, ge=0, le=1)
     reserve_fraction: float = Field(0.09, ge=0, le=0.10)
-    research_mode: Literal["prediction", "profit", "balanced", "intelligence"] = (
-        "prediction"
+    research_mode: Literal[
+        "prediction", "profit", "balanced", "intelligence", "ensemble"
+    ] = "prediction"
+    ensemble_mode: Literal["single", "mixed", "ensemble"] = "mixed"
+    ensemble_size: int = Field(3, ge=2, le=4)
+    ensemble_methods: list[Literal["mean", "vote", "quality", "stack", "regime"]] = (
+        Field(
+            default_factory=lambda: ["mean", "vote", "quality", "stack", "regime"],
+            min_length=1,
+            max_length=5,
+        )
+    )
+    research_budget: list[int] = Field(
+        default_factory=lambda: [30, 30, 20, 20], min_length=4, max_length=4
+    )
+    deep_candidates: int = Field(4, ge=1, le=12)
+    accumulator_memory: list[Literal[120, 600, 1800, -600]] = Field(
+        default_factory=lambda: [120, 600, 1800, -600], min_length=1, max_length=4
     )
     calibration_windows: int = Field(8192, ge=256, le=32768)
     shadow_windows: int = Field(1024, ge=256, le=4096)
@@ -99,6 +115,8 @@ class Campaign(Strict):
 
     @model_validator(mode="after")
     def limits(self):
+        if sum(self.research_budget) != 100 or min(self.research_budget) < 0:
+            raise ValueError("Доли бюджета должны быть неотрицательными и давать 100%")
         from .adaptive_policy import PROFILES
 
         if self.horizons != sorted(set(self.horizons)):
